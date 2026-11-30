@@ -12,18 +12,42 @@
     var m = Math.floor(s / 60), r = s % 60;
     return m + ":" + (r < 10 ? "0" : "") + r;
   }
+  function sv(inner, color, size) {
+    var z = size || 12;
+    return '<svg viewBox="0 0 16 16" width="' + z + '" height="' + z +
+      '" style="vertical-align:-2px;fill:' + color + '">' + inner + '</svg>';
+  }
   var RES_ICON = {
-    food:  { g: "\u2740", c: "#7fbf4a" },
-    wood:  { g: "\u265F", c: "#a9743f" },
-    gold:  { g: "\u25CF", c: "#e0b23a" },
-    stone: { g: "\u25B2", c: "#a9a49a" }
+    food:  { g: sv('<path d="M8 1c2.2 3.2 2.2 6.4 0 9.4C5.8 7.4 5.8 4.2 8 1z"/><rect x="7.3" y="8" width="1.4" height="7"/>', "#8ed05a") },
+    wood:  { g: sv('<rect x="1.5" y="5" width="13" height="6" rx="3" fill="#a9743f"/><circle cx="4" cy="8" r="1.5" fill="#6b4423"/>', "#c08a4f") },
+    gold:  { g: sv('<circle cx="8" cy="8" r="6.4" fill="#e0b23a"/><circle cx="8" cy="8" r="2.8" fill="#9c7418"/>', "#e0b23a") },
+    stone: { g: sv('<path d="M2.6 12.4l2.2-5.2 4.2-2 4.4 4.2-1.2 3z" fill="#a9a49a"/><path d="M4.8 7.2l4.2-2 4.4 4.2" fill="#c3bfb4"/>', "#a9a49a") }
   };
+  var BLD_SHAPE = {
+    towncenter: '<path d="M1.5 14V6.5L8 2l6.5 4.5V14z"/><rect x="6" y="9.5" width="4" height="4.5" fill="#00000055"/>',
+    house: '<path d="M2 14V8l6-4.4L14 8v6z"/>',
+    barracks: '<rect x="2" y="7" width="12" height="7"/><path d="M1.4 7L8 3l6.6 4z"/>',
+    tower: '<rect x="5" y="5.5" width="6" height="8.5"/><path d="M4 5.5h8L8 2z"/>',
+    wall: '<rect x="1.5" y="8" width="13" height="6"/><rect x="6" y="5.5" width="4" height="2.5"/>',
+    farm: '<rect x="1.5" y="9.5" width="13" height="4.5"/><path d="M4 9.5V5M8 9.5V5M12 9.5V5" stroke="#00000066" stroke-width="1.2" fill="none"/>',
+    lumbercamp: '<rect x="2.5" y="8" width="11" height="6"/><path d="M2.5 8L8 4.5 13.5 8z"/>',
+    miningcamp: '<rect x="2.5" y="8" width="11" height="6"/><path d="M2.5 8L8 4.5 13.5 8z"/>',
+    blacksmith: '<rect x="2" y="8.5" width="12" height="5.5"/><path d="M1.4 8.5L8 4l6.6 4.5z"/>'
+  };
+  function bldIcon(id, size) {
+    return sv(BLD_SHAPE[id] || BLD_SHAPE.house, "#f0e2b0", size || 14);
+  }
+  function btn(cls, html) {
+    var b = document.createElement("button");
+    b.className = cls;
+    b.innerHTML = html;
+    return b;
+  }
   function costText(c) {
     var parts = [];
     for (var k in RES_ICON) {
       if (!c[k]) continue;
-      parts.push('<i style="font-style:normal;color:' + RES_ICON[k].c + '">' +
-        RES_ICON[k].g + "</i>" + money(c[k]));
+      parts.push('<i style="font-style:normal">' + RES_ICON[k].g + "</i>" + money(c[k]));
     }
     return parts.length ? '<span class="cost">' + parts.join(" ") + "</span>" : "free";
   }
@@ -114,7 +138,7 @@
     Object.keys(CF.BUILDINGS).forEach(function (k) {
       var d = CF.BUILDINGS[k];
       var c = card(body, d.name, d.w + "x" + d.h, d.desc);
-      var b = node("button", "act", "PLACE  " + costText(d.cost));
+      var b = btn("act", bldIcon(k) + " PLACE " + costText(d.cost));
       if (!CF.canAfford(d.cost)) b.classList.add("off");
       b.onclick = function () {
         CF.G.placing = k;
@@ -144,7 +168,7 @@
       }
       if (!host) return;
       var c = card(body, d.name, "from " + CF.BUILDINGS[host.type].name, "HP " + d.hp + "  ATK " + d.atk + (d.range > 2 ? "  ranged" : "  melee"));
-      var b = node("button", "act", "TRAIN  " + costText(d.cost));
+      var b = btn("act", sv('<path d="M3 2l9 6-9 6z"/>', "#f0e2b0", 12) + " TRAIN " + costText(d.cost));
       if (!CF.canAfford(d.cost)) b.classList.add("off");
       b.onclick = function () {
         var r = CF.train(host.id, u);
@@ -162,7 +186,7 @@
         var a = CF.AGES[idx];
         var done = G.age >= idx;
         var c = card(body, a.name, done ? "reached" : "", done ? "" : "Unlocks new buildings and units.");
-        var b = node("button", "act", done ? "DONE" : "ADVANCE  " + costText(a.cost));
+        var b = btn("act", done ? "DONE" : sv('<path d="M8 1l2 4.6 5 .6-3.7 3.4 1 4.9L8 12.1 3.7 14.5l1-4.9L1 6.2l5-.6z"/>', "#f0e2b0", 12) + " ADVANCE " + costText(a.cost));
         if (done) b.classList.add("off");
         b.onclick = function () {
           var r = CF.advanceAge();
@@ -177,7 +201,7 @@
       var t = CF.TECHS[k];
       var have = CF.hasTech(k);
       var c = card(body, t.name, have ? "researched" : "", t.effect);
-      var b = node("button", "act", have ? "DONE" : "RESEARCH  " + costText(t.cost));
+      var b = btn("act", have ? "DONE" : sv('<path d="M8 1l2 4.6 5 .6-3.7 3.4 1 4.9L8 12.1 3.7 14.5l1-4.9L1 6.2l5-.6z"/>', "#9fd4ff", 12) + " RESEARCH " + costText(t.cost));
       if (have) b.classList.add("off");
       b.onclick = function () {
         var r = CF.research(k);
@@ -475,7 +499,20 @@
     var stage = el("stage");
     if (window.CFV) CFV.init(stage);
 
-    el("bannerBtn").onclick = function () { buildControls(); CFUI.start(); };
+    function labelResources() {
+    var map = { rFood: "FOOD", rWood: "WOOD", rGold: "GOLD", rStone: "STONE", rPop: "POP" };
+    for (var id in map) {
+      var n = el(id);
+      if (!n || !n.parentNode) continue;
+      if (n.parentNode.querySelector("small")) continue;
+      var sm = document.createElement("small");
+      sm.textContent = map[id];
+      sm.style.cssText = "display:block;font-size:7px;letter-spacing:.6px;opacity:.6;margin-top:1px";
+      n.parentNode.appendChild(sm);
+    }
+  }
+
+  el("bannerBtn").onclick = function () { buildControls(); labelResources(); CFUI.start(); };
     el("pclose").onclick = function () { closePanel(); };
 
     var dockBtns = el("dock").querySelectorAll("[data-k]");
