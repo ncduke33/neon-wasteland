@@ -194,9 +194,28 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
-<script src="cf-core.js?v=6"></script>
-<script src="cf-render.js?v=6"></script>
-<script src="cf-ui.js?v=6"></script>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.150.1/examples/jsm/"}}
+</script>
+<script type="module">
+const chain = (src) => new Promise((res, rej) => {
+  const s = document.createElement("script");
+  s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s);
+});
+const boot = async () => {
+  try {
+    const THREE = await import("three");
+    const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+    window.THREE = THREE; window.GLTFLoader = GLTFLoader;
+  } catch (e) {
+    console.warn("module three unavailable, falling back", e);
+    await chain("https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js");
+  }
+  for (const f of ["cf-core.js?v=7", "cf-render.js?v=7", "cf-ui.js?v=7"]) {
+    await chain(f);
+  }
+};
+boot();
+</script>
 </body>
 </html>
