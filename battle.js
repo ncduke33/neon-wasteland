@@ -75,7 +75,7 @@
       abUnlocked: [], slots: [null, null, null], wild: null,
       unitLevels: {}, base: { seg: [1200, 1200, 1200, 1200, 1200, 1200], gates: 3600, core: 4000 },
       shop: { plate: 0, armor: 0, reactor: 0, hardpoint: 0 },
-      builds: {}, kills: 0, runs: 0
+      builds: {}, timers: {}, kills: 0, runs: 0
     };
   }
   var G = load();
@@ -117,6 +117,37 @@
   function abUnlocked(id) { return G.abUnlocked.indexOf(id) >= 0; }
   function heroUnlocked(id) { return G.heroesUnlocked.indexOf(id) >= 0; }
   function buildLevel(id) { return G.builds[id] || 0; }
+  function buildTimer(id) { return (G.timers || {})[id] || null; }
+  function buildDuration(lv) { return Math.round(60 * Math.pow(1.8, lv)); }
+  function startBuild(id) {
+    var b = D.buildings.filter(function (x) { return x.building_id === id; })[0];
+    if (!b) return { ok: false, msg: "Unknown building" };
+    var lv = buildLevel(id);
+    if (lv >= b.max_level) return { ok: false, msg: b.name + " is maxed" };
+    if (buildTimer(id)) return { ok: false, msg: b.name + " already upgrading" };
+    var c = buildCost(b);
+    if (G.coins < c) return { ok: false, msg: "Need " + money(c) + " CR" };
+    G.coins -= c;
+    var dur = buildDuration(lv);
+    G.timers = G.timers || {};
+    G.timers[id] = { end: Date.now() + dur * 1000, dur: dur, lv: lv + 1 };
+    save();
+    return { ok: true, msg: b.name + " upgrading", level: lv + 1, dur: dur };
+  }
+  function resolveTimers() {
+    var now = Date.now(), changed = false;
+    var t = G.timers || {};
+    Object.keys(t).forEach(function (id) {
+      if (t[id] && now >= t[id].end) {
+        G.builds[id] = t[id].lv;
+        delete t[id];
+        changed = true;
+      }
+    });
+    if (changed) save();
+    return changed;
+  }
+
   function buildCost(b) { return Math.round(220 * Math.pow(1.6, buildLevel(b.building_id))); }
   function unlockedUnitNames() { return D.units.map(function (u) { return u.name; }); }
 
@@ -520,8 +551,8 @@
       btn.onclick = function () {
         if (lv >= b.max_level) return;
         if (G.coins < cost) return toast("Need " + money(cost) + " CR");
-        G.coins -= cost; G.builds[b.building_id] = lv + 1; save();
-        toast(b.name + " to L" + (lv + 1));
+        var res = startBuild(b.building_id);
+        toast(res.msg);
         renderCamp();
       };
       plots.appendChild(row);
@@ -1780,15 +1811,18 @@
       buildings: function () { return D.buildings; },
       level: function (id) { return buildLevel(id); },
       cost: function (b) { return buildCost(b); },
-      upgrade: function (id) {
-        var b = D.buildings.filter(function (x) { return x.building_id === id; })[0];
-        if (!b) return { ok: false, msg: "Unknown building" };
-        var lv = buildLevel(id);
-        if (lv >= b.max_level) return { ok: false, msg: b.name + " is maxed" };
-        var c = buildCost(b);
+      upgrade: function (id) { return startBuild(id); },
+      timer: function (id) { return buildTimer(id); },
+      timers: function () { return G.timers || {}; },
+      resolve: function () { return resolveTimers(); },
+      rush: function (id) {
+        var t = buildTimer(id);
+        if (!t) return { ok: false, msg: "Not upgrading" };
+        var left = Math.max(0, Math.ceil((t.end - Date.now()) / 1000));
+        var c = Math.max(10, Math.ceil(left * 2));
         if (G.coins < c) return { ok: false, msg: "Need " + money(c) + " CR" };
-        G.coins -= c; G.builds[id] = lv + 1; save();
-        return { ok: true, msg: b.name + " to L" + (lv + 1), level: lv + 1 };
+        G.coins -= c; t.end = Date.now(); save(); resolveTimers();
+        return { ok: true, msg: "Rushed for " + money(c) + " CR" };
       },
       shop: function () { return SHOP; },
       shopRank: function (id) { return G.shop[id] || 0; },
@@ -1810,6 +1844,9 @@
       G: function () { return G; }
     }
   };
+
+  resolveTimers();
+  setInterval(function () { resolveTimers(); }, 1000);
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(boot, 80); });
   else setTimeout(boot, 80);
