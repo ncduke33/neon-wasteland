@@ -12,13 +12,20 @@
     var m = Math.floor(s / 60), r = s % 60;
     return m + ":" + (r < 10 ? "0" : "") + r;
   }
+  var RES_ICON = {
+    food:  { g: "\u2740", c: "#7fbf4a" },
+    wood:  { g: "\u265F", c: "#a9743f" },
+    gold:  { g: "\u25CF", c: "#e0b23a" },
+    stone: { g: "\u25B2", c: "#a9a49a" }
+  };
   function costText(c) {
     var parts = [];
-    if (c.food) parts.push(money(c.food) + "F");
-    if (c.wood) parts.push(money(c.wood) + "W");
-    if (c.gold) parts.push(money(c.gold) + "G");
-    if (c.stone) parts.push(money(c.stone) + "S");
-    return parts.join("  ") || "free";
+    for (var k in RES_ICON) {
+      if (!c[k]) continue;
+      parts.push('<i style="font-style:normal;color:' + RES_ICON[k].c + '">' +
+        RES_ICON[k].g + "</i>" + money(c[k]));
+    }
+    return parts.length ? '<span class="cost">' + parts.join(" ") + "</span>" : "free";
   }
 
   CFUI.toast = function (msg) {
@@ -200,17 +207,136 @@
     var c3 = card(body, "Objective", "", "Destroy the enemy Town Center. Lose yours and it is over.");
   };
 
+  function civCards(body) {
+    if (!CF.CIVS) return;
+    var head = node("div", "card");
+    head.innerHTML = '<div class="cardh"><b>CIVILIZATION</b><span class="sub">' +
+      (CF.G && CF.G.civ ? CF.G.civ.toUpperCase() : "NONE") + '</span></div>' +
+      '<p class="desc">Pick a people. The trait reshapes your whole army for the match.</p>';
+    body.appendChild(head);
+    for (var id in CF.CIVS) {
+      var c = CF.CIVS[id];
+      var card = node("div", "card");
+      card.innerHTML = '<div class="cardh"><b>' + c.name.toUpperCase() + '</b><span class="sub">' +
+        c.trait + '</span></div><p class="desc">' + c.desc + '</p>';
+      var b = node("button", "act", (CF.G && CF.G.civ === id) ? "CHOSEN" : "CHOOSE");
+      b.onclick = (function (cid) {
+        return function () { var r = CF.setCiv(cid); toast(r.msg); openPanel("menu"); };
+      })(id);
+      card.appendChild(b);
+      body.appendChild(card);
+    }
+  }
+
   PANELS.menu = function (body) {
+    civCards(body);
     var c1 = card(body, "How to play", "", "Tap a villager, then tap a tree or rock to gather. Right click to move, gather or attack. Drag on the ground to box select. Two fingers or the wheel to zoom.");
     var c2 = card(body, "Restart", "", "Wipes this match and starts a fresh map.");
     var b2 = node("button", "act", "RESTART MATCH");
     b2.onclick = function () {
       closePanel();
       CF.boot();
+      buildControls();
       afterBoot();
     };
     c2.appendChild(b2);
   };
+
+  /* ---------- on screen controls ---------- */
+  function panStep(dx, dz) {
+    if (!CFV.groundAt) return;
+    var c = CFV.groundAt(0.5, 0.5);
+    if (!c) return;
+    CFV.focus(c.x + dx, c.z + dz);
+  }
+  function selectAllArmy() {
+    var G = CF.G; if (!G) return 0;
+    var ids = [];
+    for (var i = 0; i < G.ents.length; i++) {
+      var e = G.ents[i];
+      if (e.team === 0 && e.kind === "unit" && e.type !== "villager") ids.push(e.id);
+    }
+    CF.select(ids); if (CFUI.onSelectChange) CFUI.onSelectChange(); return ids.length;
+  }
+  function selectIdleVillagers() {
+    var G = CF.G; if (!G) return 0;
+    var ids = [];
+    for (var i = 0; i < G.ents.length; i++) {
+      var e = G.ents[i];
+      if (e.team === 0 && e.kind === "unit" && e.type === "villager" && e.state === "idle") ids.push(e.id);
+    }
+    CF.select(ids); if (CFUI.onSelectChange) CFUI.onSelectChange(); return ids.length;
+  }
+  function buildControls() {
+    if (document.getElementById("ctrl")) return;
+    var st = document.createElement("style");
+    st.textContent =
+      "#ctrl{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:29;display:flex;" +
+      "flex-direction:column;gap:6px;align-items:flex-end}" +
+      "#ctrl .grp{display:flex;gap:5px}" +
+      "#ctrl button{width:42px;height:42px;border-radius:10px;border:1px solid #7a5f34;" +
+      "background:linear-gradient(#3a2f18,#241c10);color:#e8cf8a;font:800 12px/1 ui-monospace,monospace;" +
+      "cursor:pointer;box-shadow:0 2px 0 #1a1409,0 0 0 1px rgba(0,0,0,.4)}" +
+      "#ctrl button:active{transform:translateY(1px);box-shadow:0 1px 0 #1a1409}" +
+      "#ctrl button.wide{width:auto;padding:0 9px}" +
+      "#ctrl .cam{display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px);gap:4px}" +
+      "#ctrl .cam b{visibility:hidden}" +
+      ".cost{font:800 10px/1 ui-monospace,monospace;color:#cbb887}" +
+      ".cost i{margin-right:2px}";
+    document.head.appendChild(st);
+
+    var box = document.createElement("div");
+    box.id = "ctrl";
+
+    function mk(label, title, fn, cls) {
+      var b = document.createElement("button");
+      b.textContent = label; b.title = title || label;
+      if (cls) b.className = cls;
+      b.onclick = function (ev) { ev.preventDefault(); fn(); };
+      return b;
+    }
+
+    var g1 = document.createElement("div"); g1.className = "grp";
+    g1.appendChild(mk("ALL", "Select all soldiers", selectAllArmy));
+    g1.appendChild(mk("IDLE", "Select idle villagers", selectIdleVillagers));
+    g1.appendChild(mk("STOP", "Stop the selected units", function () {
+      if (CF.command) CF.command({ kind: "stop" });
+      CFUI.toast("Halted");
+    }));
+    g1.appendChild(mk("HOME", "Jump to your Town Center", function () {
+      var G = CF.G; if (!G) return;
+      for (var i = 0; i < G.ents.length; i++) {
+        var e = G.ents[i];
+        if (e.team === 0 && e.kind === "building" && e.type === "towncenter") { CFV.focus(e.x, e.y); return; }
+      }
+    }));
+    box.appendChild(g1);
+
+    var cam = document.createElement("div"); cam.className = "cam";
+    cam.appendChild(document.createElement("b"));
+    cam.appendChild(mk("\u25B2", "Pan up", function () { panStep(0, -26); }));
+    cam.appendChild(document.createElement("b"));
+    cam.appendChild(mk("\u25C0", "Pan left", function () { panStep(-26, 0); }));
+    cam.appendChild(mk("\u2295", "Re-centre", function () {
+      var G = CF.G; if (!G) return;
+      for (var i = 0; i < G.ents.length; i++) {
+        var e = G.ents[i];
+        if (e.team === 0 && e.kind === "building" && e.type === "towncenter") { CFV.focus(e.x, e.y); return; }
+      }
+    }));
+    cam.appendChild(mk("\u25B6", "Pan right", function () { panStep(26, 0); }));
+    cam.appendChild(document.createElement("b"));
+    cam.appendChild(mk("\u25BC", "Pan down", function () { panStep(0, 26); }));
+    cam.appendChild(document.createElement("b"));
+    box.appendChild(cam);
+
+    var g2 = document.createElement("div"); g2.className = "grp";
+    g2.appendChild(mk("\u2212", "Zoom out", function () { CFV.zoomBy(1.18); }));
+    g2.appendChild(mk("+", "Zoom in", function () { CFV.zoomBy(0.85); }));
+    box.appendChild(g2);
+
+    document.body.appendChild(box);
+  }
 
   function openPanel(kind) {
     panelKind = kind;
@@ -349,7 +475,7 @@
     var stage = el("stage");
     if (window.CFV) CFV.init(stage);
 
-    el("bannerBtn").onclick = function () { CFUI.start(); };
+    el("bannerBtn").onclick = function () { buildControls(); CFUI.start(); };
     el("pclose").onclick = function () { closePanel(); };
 
     var dockBtns = el("dock").querySelectorAll("[data-k]");
