@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0d12" />
+<title>CASTLE FORGER</title>
+<style>
+  :root{
+    --ink:#0b0d12; --panel:#151a24; --panel2:#1d2431; --line:#2c3646;
+    --gold:#e8c07d; --gold2:#b8914d; --text:#e9eef6; --muted:#8d9aae;
+    --food:#8fd67a; --wood:#c99a5b; --goldc:#f0cf6a; --stone:#a9b4c4; --pop:#9fc9ff;
+    --bad:#ff5d6c; --good:#5ee08a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    user-select:none;-webkit-user-select:none}
+  #stage{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%}
+
+  /* ---------- top resource bar ---------- */
+  #top{position:fixed;top:0;left:0;right:0;height:56px;z-index:30;display:flex;align-items:center;
+    gap:6px;padding:0 8px;background:linear-gradient(180deg,rgba(12,15,21,.96),rgba(12,15,21,.72));
+    border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
+  #crest{width:40px;height:40px;border-radius:10px;flex:0 0 auto;display:flex;align-items:center;
+    justify-content:center;font-size:19px;background:linear-gradient(160deg,#3a2d18,#1a1410);
+    border:1px solid var(--gold2);color:var(--gold)}
+  .pill{display:flex;align-items:center;gap:5px;height:32px;padding:0 9px;border-radius:9px;
+    background:var(--panel);border:1px solid var(--line);font-size:13px;font-weight:700;
+    font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto}
+  .pill i{font-style:normal;font-size:13px;line-height:1}
+  .pill b{font-weight:800}
+  #resbar{display:flex;gap:5px;overflow-x:auto;flex:1 1 auto;scrollbar-width:none}
+  #resbar::-webkit-scrollbar{display:none}
+  .p-food{color:var(--food)} .p-wood{color:var(--wood)} .p-gold{color:var(--goldc)}
+  .p-stone{color:var(--stone)} .p-pop{color:var(--pop)}
+  #ageTag{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--gold);
+    background:linear-gradient(180deg,#2a2114,#1a1409);border:1px solid var(--gold2);
+    padding:6px 9px;border-radius:8px;flex:0 0 auto}
+  #clock{font-size:12px;font-weight:700;color:var(--muted);flex:0 0 auto;
+    font-variant-numeric:tabular-nums;padding:0 4px}
+
+  /* ---------- selection card ---------- */
+  #selcard{position:fixed;left:10px;bottom:78px;z-index:28;width:250px;max-width:calc(100vw - 20px);
+    background:rgba(21,26,36,.96);border:1px solid var(--line);border-radius:12px;padding:10px;
+    backdrop-filter:blur(8px);display:none}
+  #selcard.on{display:block}
+  #selcard h4{margin:0 0 2px;font-size:14px;display:flex;justify-content:space-between;align-items:baseline}
+  #selcard h4 small{font-size:10px;color:var(--muted);font-weight:700}
+  #selcard p{margin:0 0 8px;font-size:11px;color:var(--muted);line-height:1.35}
+  .hpbar{height:6px;border-radius:4px;background:#242c3a;overflow:hidden;margin:6px 0}
+  .hpbar i{display:block;height:100%;background:var(--good);transition:width .15s}
+  .rowbtns{display:flex;gap:5px;flex-wrap:wrap}
+  .rowbtns button{flex:1 1 auto;min-width:66px;padding:7px 6px;font-size:11px;font-weight:800;
+    border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
+  .rowbtns button:active{transform:scale(.97)}
+  .rowbtns button.hot{border-color:var(--gold2);color:var(--gold)}
+
+  /* ---------- bottom dock ---------- */
+  #dock{position:fixed;left:0;right:0;bottom:0;height:64px;z-index:30;display:flex;
+    background:linear-gradient(0deg,rgba(12,15,21,.98),rgba(12,15,21,.82));
+    border-top:1px solid var(--line);backdrop-filter:blur(10px);padding-bottom:env(safe-area-inset-bottom)}
+  .dbtn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    background:none;border:none;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.04em;
+    cursor:pointer;position:relative}
+  .dbtn span{font-size:19px;line-height:1}
+  .dbtn.on{color:var(--gold)}
+  .dbtn.on::after{content:"";position:absolute;top:0;left:22%;right:22%;height:2px;background:var(--gold);
+    border-radius:0 0 3px 3px}
+  .dbtn .badge{position:absolute;top:6px;right:22%;min-width:15px;height:15px;border-radius:8px;
+    background:var(--bad);color:#fff;font-size:9px;font-weight:800;display:flex;align-items:center;
+    justify-content:center;padding:0 3px}
+
+  /* ---------- slide-up panel ---------- */
+  #panel{position:fixed;left:0;right:0;bottom:64px;z-index:29;max-height:52vh;
+    background:linear-gradient(180deg,#141a24,#10151d);border-top:1px solid var(--gold2);
+    border-radius:14px 14px 0 0;transform:translateY(110%);transition:transform .22s ease;
+    display:flex;flex-direction:column;box-shadow:0 -14px 40px rgba(0,0,0,.6)}
+  #panel.on{transform:translateY(0)}
+  #phead{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 6px;
+    font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--gold)}
+  #phead button{background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;padding:2px 6px}
+  #pbody{overflow-y:auto;padding:0 10px 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px;
+    display:flex;flex-direction:column;gap:4px}
+  .card h5{margin:0;font-size:12.5px;display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+  .card h5 small{font-size:10px;color:var(--muted);font-weight:700}
+  .card p{margin:0;font-size:10.5px;color:var(--muted);line-height:1.3}
+  .cost{display:flex;gap:7px;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums}
+  .card button{margin-top:2px;padding:7px;border-radius:8px;border:1px solid var(--gold2);
+    background:linear-gradient(180deg,#2b2416,#1a1509);color:var(--gold);font-size:11px;
+    font-weight:800;cursor:pointer}
+  .card button:disabled{opacity:.42;border-color:var(--line);color:var(--muted);cursor:not-allowed}
+  .card button:active:not(:disabled){transform:scale(.98)}
+
+  /* ---------- minimap ---------- */
+  #minimapWrap{position:fixed;right:10px;bottom:78px;z-index:28;width:132px;height:132px;
+    border-radius:10px;overflow:hidden;border:1px solid var(--gold2);background:#0e1219;
+    box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  #minimap{width:100%;height:100%;display:block}
+
+  /* ---------- toasts / banner ---------- */
+  #toasts{position:fixed;left:50%;top:66px;transform:translateX(-50%);z-index:40;display:flex;
+    flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+  .toast{background:rgba(20,26,36,.97);border:1px solid var(--line);border-left:3px solid var(--gold);
+    border-radius:8px;padding:8px 13px;font-size:12px;font-weight:700;animation:pop .18s ease}
+  .toast.bad{border-left-color:var(--bad)}
+  .toast.good{border-left-color:var(--good)}
+  @keyframes pop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+  #banner{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 45%,rgba(10,13,18,.88),rgba(6,8,11,.98));text-align:center}
+  #banner.on{display:flex}
+  #banner .box{max-width:420px;padding:26px}
+  #banner h1{margin:0 0 4px;font-size:26px;letter-spacing:.14em;color:var(--gold)}
+  #banner h2{margin:0 0 14px;font-size:14px;font-weight:600;color:var(--muted);letter-spacing:.05em}
+  #banner p{margin:0 0 18px;font-size:13px;line-height:1.5;color:#c3cddc}
+  #banner button{padding:12px 26px;border-radius:10px;border:1px solid var(--gold2);
+    background:linear-gradient(180deg,#2f2716,#1c160a);color:var(--gold);font-size:14px;font-weight:800;
+    letter-spacing:.08em;cursor:pointer}
+  #hint{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:27;font-size:11px;
+    color:var(--muted);background:rgba(16,20,28,.9);border:1px solid var(--line);border-radius:20px;
+    padding:6px 14px;pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap}
+  #hint.on{opacity:1}
+  .placing #hint{opacity:1}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="top">
+  <div id="crest">&#9819;</div>
+  <div id="resbar">
+    <div class="pill p-food"><i>&#127831;</i><b id="rFood">0</b></div>
+    <div class="pill p-wood"><i>&#129717;</i><b id="rWood">0</b></div>
+    <div class="pill p-gold"><i>&#9679;</i><b id="rGold">0</b></div>
+    <div class="pill p-stone"><i>&#9670;</i><b id="rStone">0</b></div>
+    <div class="pill p-pop"><i>&#128101;</i><b id="rPop">0/0</b></div>
+  </div>
+  <div id="ageTag">DARK AGE</div>
+  <div id="clock">0:00</div>
+</div>
+
+<div id="toasts"></div>
+<div id="hint"></div>
+
+<div id="selcard">
+  <h4><span id="selName">Villager</span><small id="selMeta"></small></h4>
+  <p id="selDesc"></p>
+  <div class="hpbar"><i id="selHp" style="width:100%"></i></div>
+  <div class="rowbtns" id="selBtns"></div>
+</div>
+
+<div id="minimapWrap"><canvas id="minimap" width="264" height="264"></canvas></div>
+
+<div id="panel">
+  <div id="phead"><span id="ptitle">BUILD</span><button id="pclose">&#10005;</button></div>
+  <div id="pbody"></div>
+</div>
+
+<div id="dock">
+  <button class="dbtn" data-k="build"><span>&#9874;</span>BUILD</button>
+  <button class="dbtn" data-k="army"><span>&#9876;</span>ARMY</button>
+  <button class="dbtn" data-k="tech"><span>&#9733;</span>TECH</button>
+  <button class="dbtn" data-k="map"><span>&#9635;</span>MAP</button>
+  <button class="dbtn" data-k="menu"><span>&#9881;</span>MENU</button>
+</div>
+
+<div id="banner" class="on">
+  <div class="box">
+    <h1>CASTLE FORGER</h1>
+    <h2>FORGE A KINGDOM. BREAK THEIRS.</h2>
+    <p id="bannerText">Gather, build, train, and raze the enemy Town Center before they raze yours.</p>
+    <button id="bannerBtn">BEGIN</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+<script src="cf-core.js"></script>
+<script src="cf-view.js"></script>
+</body>
+</html>
