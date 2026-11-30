@@ -194,6 +194,22 @@
   </div>
 </div>
 
+<meta http-equiv="Cache-Control" content="no-store">
+<script>
+/* self-healing build check: if a newer build exists, reload onto it */
+(function () {
+  var BUILD = 9;
+  try {
+    fetch("build.json?cb=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.build && j.build > BUILD) {
+          location.replace(location.pathname + "?v=" + j.build);
+        }
+      }).catch(function () {});
+  } catch (e) {}
+})();
+</script>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.150.1/examples/jsm/"}}
 </script>
@@ -208,10 +224,17 @@ const boot = async () => {
     const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
     window.THREE = THREE; window.GLTFLoader = GLTFLoader;
   } catch (e) {
-    console.warn("module three unavailable, falling back", e);
-    await chain("https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js");
+    /* no import-map support: use a matched classic three + classic GLTFLoader
+       so the 3D models still load instead of silently reverting to boxes */
+    console.warn("module three unavailable, classic fallback", e);
+    try {
+      await chain("https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js");
+      await chain("https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js");
+    } catch (e2) {
+      await chain("https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js");
+    }
   }
-  for (const f of ["cf-core.js?v=8", "cf-render.js?v=8", "cf-ui.js?v=8"]) {
+  for (const f of ["cf-core.js?v=9", "cf-render.js?v=9", "cf-ui.js?v=9"]) {
     await chain(f);
   }
 };
