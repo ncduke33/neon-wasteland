@@ -10,7 +10,7 @@
   var cam = { tx: 0, tz: 0, dist: 150, pitch: 0.92 };
   var dragBox = null, dragging = false, dragStart = null, dragNow = null;
   var panning = false, panLast = null, pointers = {};
-  var TEAM = [0x3f7dff, 0xe2483c];
+  var TEAM = [0x2f5fae, 0xb03a2e];
 
   CFV.TEAM = TEAM;
 
@@ -40,18 +40,23 @@
     return m;
   }
 
+  function terrainH(x, z) {
+    return Math.sin(x * 0.013) * Math.cos(z * 0.011) * 0.55 + Math.sin(x * 0.041 + 1.7) * 0.16;
+  }
+
   /* ---------- procedural textures ---------- */
   function groundTexture() {
     var c = document.createElement("canvas");
     c.width = c.height = 512;
     var g = c.getContext("2d");
-    g.fillStyle = "#3d6b33"; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = "#4d7a33"; g.fillRect(0, 0, 512, 512);
     var i, x, y, v, r;
     for (i = 0; i < 5200; i++) {
       x = Math.random() * 512; y = Math.random() * 512; v = Math.random();
-      g.fillStyle = v > 0.74 ? "rgba(104,150,78,0.30)"
-        : v > 0.44 ? "rgba(52,90,44,0.34)"
-        : "rgba(70,110,54,0.26)";
+      g.fillStyle = v > 0.80 ? "rgba(154,166,88,0.26)"
+        : v > 0.62 ? "rgba(122,146,72,0.24)"
+        : v > 0.34 ? "rgba(58,96,44,0.30)"
+        : "rgba(124,100,60,0.20)";
       r = 1 + Math.random() * 3.2;
       g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
     }
@@ -79,20 +84,21 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
     if ("toneMapping" in renderer) {
-      renderer.toneMapping = T.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
+      renderer.toneMapping = T.NoToneMapping;
+      renderer.toneMappingExposure = 1.0;
     }
     if ("outputColorSpace" in renderer && T.SRGBColorSpace) renderer.outputColorSpace = T.SRGBColorSpace;
     stage.appendChild(renderer.domElement);
 
     scene = new T.Scene();
-    scene.background = new T.Color(0x8fb6d8);
-    scene.fog = new T.Fog(0x8fb6d8, W * 0.75, W * 1.7);
+    scene.background = new T.Color(0xa9c3d6);
+    scene.fog = new T.Fog(0xbcc9a6, W * 0.80, W * 1.9);
 
     camera = new T.PerspectiveCamera(46, (stage.clientWidth || 360) / (stage.clientHeight || 640), 0.5, 2400);
 
-    scene.add(new T.HemisphereLight(0xcfe8ff, 0x2b3a22, 0.95));
-    sun = new T.DirectionalLight(0xfff3d6, 2.0);
+    scene.add(new T.HemisphereLight(0xfff2d6, 0x6a5a38, 0.70));
+    scene.add(new T.AmbientLight(0xbfae8a, 0.22));
+    sun = new T.DirectionalLight(0xffe9bd, 1.15);
     sun.position.set(-W * 0.42, W * 0.72, W * 0.30);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -118,7 +124,8 @@
             + Math.sin(px * 0.041 + 1.7) * 0.16;
       pos.setY(i, h);
       var tint = 0.82 + 0.18 * (Math.sin(px * 0.05) * 0.5 + 0.5) * (Math.cos(pz * 0.06) * 0.5 + 0.5);
-      base.setRGB(0.30 * tint, 0.47 * tint, 0.24 * tint);
+      var warm = 0.5 + 0.5 * Math.sin(px * 0.021 + 2.1) * Math.cos(pz * 0.017);
+      base.setRGB((0.36 + 0.07 * warm) * tint, (0.50 - 0.03 * warm) * tint, (0.22 + 0.03 * warm) * tint);
       colors.push(base.r, base.g, base.b);
     }
     geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
@@ -141,11 +148,37 @@
     fogMesh.position.set(W / 2, 6, W / 2);
     scene.add(fogMesh);
 
+    /* countryside dressing: hedgerow bushes, field stones, wildflowers */
+    (function scatter() {
+      var rng = (function () { var q = 9137; return function () { q = (q * 1103515245 + 12345) & 0x7fffffff; return q / 0x7fffffff; }; })();
+      var bushA = std(0x3f6b2e, 0.95), bushB = std(0x517f38, 0.95);
+      var rock = std(0x8f8a7a, 0.95);
+      var flA = std(0xd9b44a, 0.9), flB = std(0xc25b4a, 0.9);
+      for (var i = 0; i < 210; i++) {
+        var x = rng() * W, z = rng() * W;
+        var y = terrainH(x, z);
+        var k = rng(), m;
+        if (k < 0.50) {
+          m = new T.Mesh(new T.SphereGeometry(0.5 + rng() * 0.45, 7, 5), rng() > 0.5 ? bushA : bushB);
+          m.position.set(x, y + 0.34, z); m.scale.y = 0.7;
+        } else if (k < 0.82) {
+          m = new T.Mesh(new T.DodecahedronGeometry(0.34 + rng() * 0.3), rock);
+          m.position.set(x, y + 0.18, z);
+        } else {
+          m = new T.Mesh(new T.SphereGeometry(0.16 + rng() * 0.1, 6, 5), rng() > 0.5 ? flA : flB);
+          m.position.set(x, y + 0.46, z);
+        }
+        m.castShadow = true; m.receiveShadow = true;
+        scene.add(m);
+      }
+    })();
+
     /* drag selection outline */
     dragBox = document.createElement("div");
     dragBox.id = "dragbox";
     dragBox.style.cssText = "position:absolute;pointer-events:none;display:none;z-index:40;" +
-      "border:2px solid #8dffb0;background:rgba(141,255,176,0.14);border-radius:4px;" +
+      "border:2px solid #ffe9a8;background:rgba(255,233,168,0.12);border-radius:3px;" +
+      "box-shadow:0 0 0 1px rgba(60,40,20,0.55);" +
       "box-shadow:0 0 12px rgba(141,255,176,0.55),inset 0 0 12px rgba(141,255,176,0.18)";
     stage.appendChild(dragBox);
 
@@ -344,7 +377,7 @@
       g.add(bow);
       g.add(coneMesh(0.34, 0.7, 8, cloth, 0, 2.32, 0));
     } else if (e.type === "knight") {
-      body = new T.Mesh(new T.CapsuleGeometry(0.58, 1.0, 3, 8), std(0xb9c2cc, 0.4, 0.6));
+      body = new T.Mesh(new T.CapsuleGeometry(0.58, 1.0, 3, 8), std(e.team === 0 ? 0x2f5fae : 0xb03a2e, 0.75));
       body.position.y = 1.3;
       head = new T.Mesh(new T.SphereGeometry(0.4, 10, 8), std(0xb9c2cc, 0.4, 0.6));
       head.position.y = 2.35;
@@ -369,8 +402,8 @@
 
     /* health bar */
     var bar = new T.Group();
-    var bg = new T.Mesh(new T.PlaneGeometry(1.7, 0.26), new T.MeshBasicMaterial({ color: 0x120c0c, transparent: true, opacity: 0.85 }));
-    var fg = new T.Mesh(new T.PlaneGeometry(1.6, 0.17), new T.MeshBasicMaterial({ color: 0x4ade80 }));
+    var bg = new T.Mesh(new T.PlaneGeometry(1.7, 0.26), new T.MeshBasicMaterial({ color: 0x2a1d12, transparent: true, opacity: 0.85 }));
+    var fg = new T.Mesh(new T.PlaneGeometry(1.6, 0.17), new T.MeshBasicMaterial({ color: 0x4caf50 }));
     fg.position.z = 0.01;
     bar.add(bg); bar.add(fg);
     bar.position.y = 2.9;
@@ -445,7 +478,7 @@
     for (i = 0; i < sel.length; i++) {
       e = sel[i];
       var rr = new T.Mesh(new T.RingGeometry(1.5, 2.15, 22),
-        new T.MeshBasicMaterial({ color: 0x8dffb0, transparent: true, opacity: 0.95, side: T.DoubleSide }));
+        new T.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.95, side: T.DoubleSide }));
       rr.rotation.x = -Math.PI / 2;
       rr.position.set(e.x, 0.16, e.y);
       scene.add(rr); selRings.push(rr);
@@ -472,7 +505,7 @@
       for (tx = 0; tx < CF.GRID; tx++) {
         f = CF.fogAt(tx, ty);
         if (f === 2) continue;
-        ctx.fillStyle = f === 1 ? "rgba(6,10,16,0.62)" : "rgba(3,5,9,0.96)";
+        ctx.fillStyle = f === 1 ? "rgba(26,20,12,0.60)" : "rgba(16,12,8,0.96)";
         ctx.fillRect(tx * cell, ty * cell, cell + 0.6, cell + 0.6);
       }
     }
@@ -486,11 +519,11 @@
     if (!ghost) {
       ghost = new T.Group();
       var solid = new T.Mesh(new T.BoxGeometry(1, 1, 1),
-        new T.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.28, depthWrite: false }));
+        new T.MeshBasicMaterial({ color: 0x4caf50, transparent: true, opacity: 0.28, depthWrite: false }));
       solid.name = "solid";
       ghost.add(solid);
       var edges = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)),
-        new T.LineBasicMaterial({ color: 0x8dffb0 }));
+        new T.LineBasicMaterial({ color: 0x2e7d32 }));
       edges.name = "edges";
       ghost.add(edges);
       scene.add(ghost);
@@ -498,9 +531,9 @@
     ghostOk = CF.canPlace(type, x, y);
     ghost.position.set(x, 1.2, y);
     ghost.scale.set(w, 2.4, h);
-    var col = ghostOk ? 0x4ade80 : 0xff4d4d;
+    var col = ghostOk ? 0x4caf50 : 0xd32f2f;
     ghost.getObjectByName("solid").material.color.setHex(col);
-    ghost.getObjectByName("edges").material.color.setHex(ghostOk ? 0x8dffb0 : 0xff8080);
+    ghost.getObjectByName("edges").material.color.setHex(ghostOk ? 0x66bb6a : 0xe57373);
   }
 
   /* ---------- picking ---------- */
@@ -707,7 +740,7 @@
 
   CFV.ping = function (x, z) {
     var ring = new T.Mesh(new T.RingGeometry(1.2, 1.9, 20),
-      new T.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.9, side: T.DoubleSide }));
+      new T.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.9, side: T.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(x, 0.3, z);
     scene.add(ring);
