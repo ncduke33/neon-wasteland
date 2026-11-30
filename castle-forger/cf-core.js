@@ -43,7 +43,28 @@
       desc: "Gold and stone drop site. Put it on the rocks." },
     tower: { name: "Tower", hp: 600, w: 2, h: 2, armor: 3, atk: 10, range: 15, los: 15,
       cost: { wood: 50, stone: 100 }, build: 24,
-      desc: "Defensive tower. Fires on anything that comes close." }
+      desc: "Defensive tower. Fires on anything that comes close." },
+    wall: { name: "Wall", hp: 900, w: 1, h: 1, armor: 6, los: 4,
+      cost: { stone: 12 }, build: 6,
+      desc: "Stone wall segment. Blocks movement. Lay them in a line." },
+    farm: { name: "Farm", hp: 240, w: 2, h: 2, armor: 1, los: 4,
+      cost: { wood: 60 }, build: 14, food: 320,
+      desc: "Produces food on its own until the field is exhausted. 320 food." },
+    blacksmith: { name: "Blacksmith", hp: 500, w: 3, h: 3, armor: 2, los: 6,
+      cost: { wood: 150, gold: 50 }, build: 26,
+      desc: "Unlocks weapon and armour upgrades in the TECH panel." }
+  };
+
+  /* ---------------- tech tree ---------------- */
+  var TECHS = {
+    loom: { name: "Loom", cost: { food: 120 }, age: 0, effect: "+15 villager HP" },
+    wheelbarrow: { name: "Wheelbarrow", cost: { food: 175, wood: 175 }, age: 1, effect: "+25% gather speed" },
+    forging: { name: "Forging", cost: { food: 150, gold: 100 }, age: 1, needs: "blacksmith", effect: "+1 attack, all military" },
+    scale: { name: "Scale Armour", cost: { food: 150, gold: 100 }, age: 1, needs: "blacksmith", effect: "+1 armour, all military" },
+    conscription: { name: "Conscription", cost: { food: 150, gold: 80 }, age: 1, needs: "barracks", effect: "20% faster training" },
+    iron: { name: "Iron Casting", cost: { food: 220, gold: 160 }, age: 2, needs: "blacksmith", requires: ["forging"], effect: "+1 attack again" },
+    plate: { name: "Plate Armour", cost: { food: 220, gold: 160 }, age: 2, needs: "blacksmith", requires: ["scale"], effect: "+1 armour again" },
+    masonry: { name: "Masonry", cost: { wood: 175, stone: 150 }, age: 2, effect: "Buildings +25% HP" }
   };
 
   var AGES = [
@@ -61,6 +82,67 @@
 
   var GATHER_RATE = 0.85;
   var CARRY_CAP = 10;
+
+  /* ---------------- fog of war + tech helpers ---------------- */
+  function fogIdx(tx, ty) { return ty * GRID + tx; }
+  function fogAt(tx, ty) {
+    if (!G || !G.fog || tx < 0 || ty < 0 || tx >= GRID || ty >= GRID) return 0;
+    return G.fog[fogIdx(tx, ty)];
+  }
+  function isVisible(x, y) {
+    if (!G || !G.fog) return true;
+    var tx = Math.round(x / TILE), ty = Math.round(y / TILE);
+    return fogAt(tx, ty) === 2;
+  }
+  function updateFog() {
+    if (!G || !G.fog) return;
+    var i;
+    for (i = 0; i < G.fog.length; i++) if (G.fog[i] === 2) G.fog[i] = 1;
+    for (i = 0; i < G.ents.length; i++) {
+      var e = G.ents[i];
+      if (e.dead || e.team !== 0) continue;
+      var los = e.kind === "unit" ? (UNITS[e.type].los || 8) : (BUILDINGS[e.type].los || 6);
+      var r = Math.ceil(los / TILE);
+      var cx = Math.round(e.x / TILE), cy = Math.round(e.y / TILE);
+      for (var yy = cy - r; yy <= cy + r; yy++) {
+        if (yy < 0 || yy >= GRID) continue;
+        for (var xx = cx - r; xx <= cx + r; xx++) {
+          if (xx < 0 || xx >= GRID) continue;
+          var dx = xx - cx, dy = yy - cy;
+          if (dx * dx + dy * dy > r * r) continue;
+          G.fog[fogIdx(xx, yy)] = 2;
+        }
+      }
+    }
+  }
+  function hasTech(id) { return !!(G && G.techs && G.techs[id]); }
+  function techAtk(team) { if (team !== 0) return 0; return (hasTech("forging") ? 1 : 0) + (hasTech("iron") ? 1 : 0); }
+  function techArmor(team) { if (team !== 0) return 0; return (hasTech("scale") ? 1 : 0) + (hasTech("plate") ? 1 : 0); }
+  function techGather(team) { if (team !== 0) return 0; return hasTech("wheelbarrow") ? 0.25 : 0; }
+  function techTrain(team) { if (team !== 0) return 1; return hasTech("conscription") ? 0.8 : 1; }
+  function research(id) {
+    var t = TECHS[id];
+    if (!t) return { ok: false, msg: "Unknown tech" };
+    if (hasTech(id)) return { ok: false, msg: "Already researched" };
+    if (G.age < (t.age || 0)) return { ok: false, msg: "Needs a later age" };
+    if (t.requires) {
+      for (var k = 0; k < t.requires.length; k++) {
+        if (!hasTech(t.requires[k])) return { ok: false, msg: "Needs " + TECHS[t.requires[k]].name };
+      }
+    }
+    if (t.needs) {
+      var found = false;
+      for (var i = 0; i < G.ents.length; i++) {
+        var b = G.ents[i];
+        if (!b.dead && b.team === 0 && b.type === t.needs && b.progress >= 1) found = true;
+      }
+      if (!found) return { ok: false, msg: "Needs a " + BUILDINGS[t.needs].name };
+    }
+    if (!canAfford(t.cost)) return { ok: false, msg: "Not enough resources" };
+    pay(t.cost);
+    G.techs[id] = 1;
+    return { ok: true, msg: t.name + " researched" };
+  }
 
   /* ===================== STATE ===================== */
   var G = null;
@@ -300,12 +382,18 @@
     if (!units.length) return false;
     var i;
     if (cmd.kind === "move") {
+      var cols = Math.max(1, Math.ceil(Math.sqrt(units.length)));
+      var rows = Math.ceil(units.length / cols);
+      var gap = 3.2;
       for (i = 0; i < units.length; i++) {
         var u = units[i];
+        var col = i % cols, row = Math.floor(i / cols);
+        var ox = (col - (cols - 1) / 2) * gap;
+        var oy = (row - (rows - 1) / 2) * gap;
         u.state = "move"; u.target = null; u.node = null;
-        u.path = findPath(u.x, u.y, cmd.x + (i % 3) * 2.2, cmd.y + Math.floor(i / 3) * 2.2);
+        u.path = findPath(u.x, u.y, cmd.x + ox, cmd.y + oy);
         u.pi = 0;
-        if (!u.path) u.path = [{ x: cmd.x, y: cmd.y }];
+        if (!u.path) u.path = [{ x: cmd.x + ox, y: cmd.y + oy }];
       }
       return true;
     }
@@ -343,6 +431,8 @@
   function canPlace(type, x, y) {
     var d = BUILDINGS[type];
     if (!d) return false;
+    /* a building placed this frame must block immediately, not on the next tick */
+    if (G && G.blockDirty) rebuildBlock();
     var tx = Math.round(x / TILE - d.w / 2), ty = Math.round(y / TILE - d.h / 2);
     for (var yy = ty; yy < ty + d.h; yy++) for (var xx = tx; xx < tx + d.w; xx++) {
       if (xx < 2 || yy < 2 || xx >= GRID - 2 || yy >= GRID - 2) return false;
@@ -428,7 +518,7 @@
     var cls = target.kind === "building" ? "bld" : (target.cls || "inf");
     var mult = (COUNTER[attackerCls] && COUNTER[attackerCls][cls]) || 1;
     var armor = target.kind === "building" ? (BUILDINGS[target.type].armor || 0) : (UNITS[target.type].armor || 0);
-    var dmg = Math.max(1, amount * mult - armor);
+    var dmg = Math.max(1, amount * mult - armor - techArmor(target.team));
     target.hp -= dmg;
     if (target.hp <= 0 && !target.dead) killEnt(target);
     return dmg;
@@ -493,7 +583,7 @@
             } else { u.state = "idle"; }
           } else if (dn < 4.5) {
             u.gatherT += dt;
-            var got = Math.min(GATHER_RATE * dt, CARRY_CAP - u.carry, node.amount);
+            var got = Math.min(GATHER_RATE * (1 + techGather(u.team)) * dt, CARRY_CAP - u.carry, node.amount);
             u.carry += got; node.amount -= got;
             if (node.amount <= 0) { node.dead = true; G.blockDirty = true; }
             u.path = null;
@@ -536,7 +626,7 @@
           u.atkCd -= dt;
           if (u.atkCd <= 0) {
             u.atkCd = 1.1;
-            damage(t, d.atk, u.cls);
+            damage(t, d.atk + techAtk(u.team), u.cls);
             G.events.push({ t: "hit", x: t.x, y: t.y });
           }
         } else {
@@ -582,6 +672,14 @@
   function updateBuilding(b, dt) {
     var d = BUILDINGS[b.type];
     if (b.progress < 1) return;
+    if (b.type === "farm") {
+      if (b.food === undefined) b.food = d.food || 0;
+      if (b.food > 0) {
+        var take = Math.min(b.food, 0.5 * dt);
+        b.food -= take;
+        if (b.team === 0) G.res.food += take;
+      }
+    }
     if (b.queue && b.queue.length) {
       var q = b.queue[0];
       q.t += dt;
@@ -601,7 +699,7 @@
         var foe = nearestEnemy(b, d.range);
         if (foe) {
           b.atkCd = 1.4;
-          damage(foe, d.atk, "arc");
+          damage(foe, d.atk + techAtk(b.team), "arc");
           G.events.push({ t: "hit", x: foe.x, y: foe.y });
         }
       }
@@ -685,6 +783,8 @@
     dt = Math.min(0.1, dt);
     G.t += dt;
     if (G.blockDirty) rebuildBlock();
+    G.fogT = (G.fogT || 0) + dt;
+    if (G.fogT > 0.2) { G.fogT = 0; updateFog(); }
 
     var i, e;
     for (i = 0; i < G.ents.length; i++) {
@@ -718,7 +818,17 @@
   /* ===================== BOOT ===================== */
   function boot() {
     G = freshState();
+    G.techs = {};
+    G.fog = [];
+    for (var fi = 0; fi < GRID * GRID; fi++) G.fog.push(0);
     window.CF.G = G;
+    window.CF.TECHS = TECHS;
+    window.CF.research = research;
+    window.CF.hasTech = hasTech;
+    window.CF.isVisible = isVisible;
+    window.CF.fogAt = fogAt;
+    window.CF.GRID = GRID;
+    window.CF.select = function (ids) { G.sel = (ids || []).slice(); return G.sel.length; };
     genMap(7);
     G.ents = []; G.nextId = 1;
     ai = { nextThink: 6, waveAt: 55, waveNo: 0 };
