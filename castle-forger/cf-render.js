@@ -545,10 +545,22 @@
     return g;
   }
 
+  var stampEl = null;
+  function stamp(msg) {
+    if (!stampEl) {
+      stampEl = document.createElement("div");
+      stampEl.id = "buildstamp";
+      stampEl.style.cssText = "position:fixed;left:6px;bottom:6px;z-index:99999;font:10px/1.3 ui-monospace,monospace;color:#ffe9a8;background:rgba(20,14,8,.72);padding:3px 6px;border-radius:4px;pointer-events:none;letter-spacing:.4px";
+      document.body.appendChild(stampEl);
+    }
+    stampEl.textContent = msg;
+  }
+  CFV.stamp = function () { return stampEl ? stampEl.textContent : ""; };
+
   var EXTRA = ["an_sheep","an_cow","an_horse","an_pig","tr_oak","tr_pine","tr_birch",
     "bs_bush","bs_flowerbush","gr_tall","fl_group","fe_fern"];
   function loadModels(done) {
-    if (!window.GLTFLoader) { if (done) done(0); return; }
+    if (!window.GLTFLoader) { stamp("BUILD 9 · NO MODEL LOADER"); if (done) done(0); return; }
     var loader = new window.GLTFLoader();
     var keys = Object.keys(CF.BUILDINGS || {}).concat(EXTRA);
     var pending = keys.length, loaded = 0;
@@ -556,8 +568,12 @@
       loader.load("assets/" + k + ".glb", function (gltf) {
         MODELS[k] = gltf.scene;
         loaded++;
+        stamp("BUILD 9 · MODELS " + loaded + "/" + keys.length);
         if (--pending === 0) { if (done) done(loaded); }
-      }, undefined, function () { if (--pending === 0) { if (done) done(loaded); } });
+      }, undefined, function () {
+        stamp("BUILD 9 · MODELS " + loaded + "/" + keys.length + " (some failed)");
+        if (--pending === 0) { if (done) done(loaded); }
+      });
     });
   }
 
@@ -730,6 +746,8 @@
         for (var mid in meshes) { scene.remove(meshes[mid]); delete meshes[mid]; }
         buildNature();
         buildAnimals();
+        stamp("BUILD 9 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
+              " · ANIMALS " + animals.length);
       });
     }
     var G = CF.G;
