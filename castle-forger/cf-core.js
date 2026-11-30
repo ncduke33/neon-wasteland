@@ -22,7 +22,25 @@
       desc: "Ranged. Shreds infantry, dies fast to cavalry." },
     knight: { name: "Knight", hp: 120, atk: 12, armor: 2, range: 2.0, speed: 9.2, los: 9,
       cost: { food: 60, gold: 75 }, train: 21, pop: 1, cls: "cav",
-      desc: "Fast heavy cavalry. Tramples archers, fears spears." }
+      desc: "Fast heavy cavalry. Tramples archers, fears spears." },
+    chieftain: { name: "Chieftain", hp: 110, atk: 11, armor: 2, range: 2.0, speed: 7.2, los: 10,
+      cost: { food: 70, gold: 20 }, train: 18, pop: 1, cls: "inf", age: 0,
+      desc: "Dark Age warlord. Your first real soldier before steel exists." },
+    champion: { name: "Champion", hp: 130, atk: 14, armor: 3, range: 2.0, speed: 6.8, los: 10,
+      cost: { food: 80, gold: 55 }, train: 22, pop: 1, cls: "inf", age: 1,
+      desc: "Feudal Age elite infantry. Holds a line far better than spears." },
+    paladin: { name: "Paladin", hp: 165, atk: 17, armor: 4, range: 2.2, speed: 9.6, los: 11,
+      cost: { food: 95, gold: 110 }, train: 28, pop: 2, cls: "cav", age: 2,
+      desc: "Castle Age heavy cavalry. Best all rounder on the field." },
+    griffin: { name: "Griffin", hp: 150, atk: 13, armor: 2, range: 3.0, speed: 11.5, los: 13,
+      cost: { food: 120, gold: 90 }, train: 30, pop: 2, cls: "cav", age: 1, myth: true,
+      desc: "Mythical flyer. Fast, strikes hard, crosses any ground." },
+    minotaur: { name: "Minotaur", hp: 260, atk: 21, armor: 5, range: 2.4, speed: 5.6, los: 9,
+      cost: { food: 150, gold: 130 }, train: 36, pop: 3, cls: "inf", age: 2, myth: true,
+      desc: "Mythical brute. Slow, but it walks straight through infantry." },
+    dragon: { name: "Dragon", hp: 320, atk: 26, armor: 4, range: 12, speed: 8.0, los: 16,
+      cost: { food: 220, gold: 260 }, train: 48, pop: 4, cls: "arc", age: 2, myth: true,
+      desc: "Mythical titan. Burns whole formations from the sky." }
   };
 
   var BUILDINGS = {
@@ -33,7 +51,7 @@
       cost: { wood: 30 }, build: 14,
       desc: "Raises population limit by 5." },
     barracks: { name: "Barracks", hp: 650, w: 3, h: 3, armor: 2, los: 7,
-      cost: { wood: 175 }, build: 28, trains: ["spearman", "archer", "knight"],
+      cost: { wood: 175 }, build: 28, trains: ["spearman", "archer", "knight", "chieftain", "champion", "paladin", "griffin", "minotaur", "dragon"],
       desc: "Trains spearmen, archers and knights." },
     lumbercamp: { name: "Lumber Camp", hp: 300, w: 2, h: 2, armor: 1, los: 6,
       cost: { wood: 100 }, build: 18, dropRes: "wood",
@@ -66,6 +84,46 @@
     plate: { name: "Plate Armour", cost: { food: 220, gold: 160 }, age: 2, needs: "blacksmith", requires: ["scale"], effect: "+1 armour again" },
     masonry: { name: "Masonry", cost: { wood: 175, stone: 150 }, age: 2, effect: "Buildings +25% HP" }
   };
+
+  var CIVS = {
+    britons:    { name: "Britons",    trait: "Longbowmen",
+      desc: "Archers get +2 range and cost 15% less.", archRange: 2, archCost: 0.85 },
+    franks:     { name: "Franks",     trait: "Cavalry Might",
+      desc: "Cavalry get +2 attack and +15% hit points.", cavAtk: 2, cavHp: 0.15 },
+    mongols:    { name: "Mongols",    trait: "The Horde",
+      desc: "Villagers gather 20% faster. Cheapest army to raise.", gather: 0.20 },
+    byzantines: { name: "Byzantines", trait: "Stonework",
+      desc: "Every unit gets +1 armour. Built to outlast you.", unitArmor: 1 }
+  };
+  var CIV_BASE = null;
+  function snapCivBase() {
+    if (CIV_BASE) return;
+    CIV_BASE = {};
+    for (var k in UNITS) CIV_BASE[k] = { atk: UNITS[k].atk, armor: UNITS[k].armor,
+      hp: UNITS[k].hp, range: UNITS[k].range, cost: JSON.parse(JSON.stringify(UNITS[k].cost)) };
+  }
+  function setCiv(id) {
+    var c = CIVS[id];
+    if (!c || !G) return { ok: false, msg: "Unknown civilization" };
+    snapCivBase();
+    for (var k in UNITS) {
+      var b = CIV_BASE[k], u = UNITS[k];
+      u.atk = b.atk; u.armor = b.armor; u.hp = b.hp; u.range = b.range;
+      u.cost = JSON.parse(JSON.stringify(b.cost));
+      if (u.cls === "cav" && c.cavAtk) u.atk = b.atk + c.cavAtk;
+      if (u.cls === "cav" && c.cavHp) u.hp = Math.round(b.hp * (1 + c.cavHp));
+      if (u.cls === "arc" && c.archRange) u.range = b.range + c.archRange;
+      if (u.cls === "arc" && c.archCost) for (var r in u.cost) u.cost[r] = Math.round(u.cost[r] * c.archCost);
+      if (c.unitArmor && k !== "villager") u.armor = b.armor + c.unitArmor;
+    }
+    G.civ = id;
+    return { ok: true, msg: c.name + " \u00B7 " + c.trait };
+  }
+  function civGather(team) {
+    if (team !== 0 || !G || !G.civ) return 0;
+    var c = CIVS[G.civ];
+    return (c && c.gather) || 0;
+  }
 
   var AGES = [
     { name: "DARK AGE", cost: {} },
@@ -277,9 +335,14 @@
     return { tx: Math.max(0, Math.min(GRID - 1, Math.floor(x / TILE))),
              ty: Math.max(0, Math.min(GRID - 1, Math.floor(y / TILE))) };
   }
+  function waterAt(tx, ty) {
+    if (!G || !G.water || tx < 0 || ty < 0 || tx >= GRID || ty >= GRID) return false;
+    return G.water[ty * GRID + tx] === 1;
+  }
   function walkable(tx, ty, team) {
     if (tx < 0 || ty < 0 || tx >= GRID || ty >= GRID) return false;
     if (map.block[ty][tx]) return false;
+    if (waterAt(tx, ty)) return false;
     return true;
   }
 
@@ -381,6 +444,12 @@
     var units = sel.filter(function (e) { return e.kind === "unit"; });
     if (!units.length) return false;
     var i;
+    if (cmd.kind === "stop") {
+      for (i = 0; i < units.length; i++) {
+        units[i].state = "idle"; units[i].path = null; units[i].node = null; units[i].target = null;
+      }
+      return true;
+    }
     if (cmd.kind === "move") {
       var cols = Math.max(1, Math.ceil(Math.sqrt(units.length)));
       var rows = Math.ceil(units.length / cols);
@@ -475,6 +544,7 @@
     if (!d.trains || d.trains.indexOf(unitType) < 0) return { ok: false, msg: "Can't train that here" };
     var u = UNITS[unitType];
     if (!u) return { ok: false, msg: "Unknown unit" };
+    if (u.age && G.age < u.age) return { ok: false, msg: u.name + " needs " + AGES[u.age].name };
     if (b.queue.length >= 5) return { ok: false, msg: "Queue full" };
     if (b.team === 0) {
       if (G.pop + b.queue.length >= G.popCap) return { ok: false, msg: "Population capped. Build a house." };
@@ -583,7 +653,7 @@
             } else { u.state = "idle"; }
           } else if (dn < 4.5) {
             u.gatherT += dt;
-            var got = Math.min(GATHER_RATE * (1 + techGather(u.team)) * dt, CARRY_CAP - u.carry, node.amount);
+            var got = Math.min(GATHER_RATE * (1 + techGather(u.team) + civGather(u.team)) * dt, CARRY_CAP - u.carry, node.amount);
             u.carry += got; node.amount -= got;
             if (node.amount <= 0) { node.dead = true; G.blockDirty = true; }
             u.path = null;
@@ -821,6 +891,27 @@
     G.techs = {};
     G.fog = [];
     for (var fi = 0; fi < GRID * GRID; fi++) G.fog.push(0);
+    /* small water pockets kept in the middle band so they never sit on a base */
+    G.water = []; G.waterPockets = [];
+    for (var wi = 0; wi < GRID * GRID; wi++) G.water.push(0);
+    (function makeWater() {
+      var R = rnd(4242);
+      for (var pI = 0; pI < 7; pI++) {
+        var cx = 20 + Math.floor(R() * (GRID - 40));
+        var cy = 20 + Math.floor(R() * (GRID - 40));
+        var rad = 2 + Math.floor(R() * 3);
+        var placed = 0;
+        for (var wy = cy - rad; wy <= cy + rad; wy++) {
+          for (var wx = cx - rad; wx <= cx + rad; wx++) {
+            if (wx < 4 || wy < 4 || wx >= GRID - 4 || wy >= GRID - 4) continue;
+            var ddx = wx - cx, ddy = wy - cy;
+            if (ddx * ddx + ddy * ddy > rad * rad) continue;
+            G.water[wy * GRID + wx] = 1; placed++;
+          }
+        }
+        if (placed > 4) G.waterPockets.push({ x: cx * TILE, y: cy * TILE, r: (rad + 0.4) * TILE });
+      }
+    })();
     window.CF.G = G;
     window.CF.TECHS = TECHS;
     window.CF.research = research;
@@ -829,6 +920,10 @@
     window.CF.fogAt = fogAt;
     window.CF.GRID = GRID;
     window.CF.select = function (ids) { G.sel = (ids || []).slice(); return G.sel.length; };
+    window.CF.CIVS = CIVS;
+    window.CF.setCiv = setCiv;
+    window.CF.waterAt = waterAt;
+    window.CF.waterPockets = function () { return G ? (G.waterPockets || []) : []; };
     genMap(7);
     G.ents = []; G.nextId = 1;
     ai = { nextThink: 6, waveAt: 55, waveNo: 0 };
