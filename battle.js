@@ -1774,7 +1774,41 @@
 
   window.NW_GAME = {
     state: B, save: G, go: go, startWave: startWave, deploy: deployAt,
-    reset: function () { G = fresh(); save(); go("dash"); }
+    reset: function () { G = fresh(); save(); go("dash"); },
+    /* bridge used by kingsui.js so the shell reads and spends the real economy */
+    api: {
+      buildings: function () { return D.buildings; },
+      level: function (id) { return buildLevel(id); },
+      cost: function (b) { return buildCost(b); },
+      upgrade: function (id) {
+        var b = D.buildings.filter(function (x) { return x.building_id === id; })[0];
+        if (!b) return { ok: false, msg: "Unknown building" };
+        var lv = buildLevel(id);
+        if (lv >= b.max_level) return { ok: false, msg: b.name + " is maxed" };
+        var c = buildCost(b);
+        if (G.coins < c) return { ok: false, msg: "Need " + money(c) + " CR" };
+        G.coins -= c; G.builds[id] = lv + 1; save();
+        return { ok: true, msg: b.name + " to L" + (lv + 1), level: lv + 1 };
+      },
+      shop: function () { return SHOP; },
+      shopRank: function (id) { return G.shop[id] || 0; },
+      buyShop: function (id) {
+        var item = SHOP.filter(function (x) { return x.id === id; })[0];
+        if (!item) return { ok: false, msg: "Unknown item" };
+        var rank = G.shop[id] || 0;
+        if (rank >= item.cost.length) return { ok: false, msg: item.name + " is maxed" };
+        var c = item.cost[rank];
+        if (G.coins < c) return { ok: false, msg: "Need " + money(c) + " CR" };
+        G.coins -= c; G.shop[id] = rank + 1; save();
+        return { ok: true, msg: item.name + " rank " + (rank + 1) };
+      },
+      hero: function () { return hero(); },
+      heroIcon: function () { return heroIcon(hero()); },
+      units: function () { return D.units; },
+      unitLevel: function (n) { return unitLevel(n); },
+      coins: function () { return G.coins; },
+      G: function () { return G; }
+    }
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(boot, 80); });
