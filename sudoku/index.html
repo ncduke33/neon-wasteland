@@ -303,6 +303,15 @@
       }
     }
     G.pill.row = lowestValidRow(G.pill.l, G.pill.c);
+    if (G.pill.row < 0) {
+      for (var sc2 = 0; sc2 < N; sc2++) {
+        if (lowestValidRow(G.pill.l, sc2) >= 1) {
+          G.pill.c = sc2;
+          G.pill.row = lowestValidRow(G.pill.l, sc2);
+          break;
+        }
+      }
+    }
     G.next = rollPill();
     drawNext();
     G.dropT = 0;
@@ -442,6 +451,7 @@
       num.position.set(p.c - 4, baseY + (1 - i) * 0.46 + 0.19, row - 4);
       pillGroup.add(num);
     }
+    paintColumns();
     paintPreview(p.row, p.row >= 1 && rowFits(p.l, p.c, p.row));
   }
 
@@ -485,6 +495,22 @@
     if (G.pill) {
       var sp = spotFor(G.pill.l, G.pill.c);
       paintPreview(sp.r, sp.ok);
+    }
+  }
+
+  /* every column that can take the capsule gets a soft marker */
+  function paintColumns() {
+    var p = G.pill;
+    if (!p || !G.running) return;
+    for (var c = 0; c < N; c++) {
+      var r = lowestValidRow(p.l, c);
+      if (r < 1) continue;
+      if (G.val[p.l][r][c]) continue;
+      var mat = cellMeshes[p.l][r][c].material;
+      mat.color.setHex(0x1d5a4a);
+      if (mat.emissive) mat.emissive.setHex(0x0a2b22);
+      mat.transparent = false;
+      mat.opacity = 1;
     }
   }
 
