@@ -352,53 +352,151 @@
     return g;
   }
 
+  function limb(w, h, d, color, x, y, z, rough) {
+    var m = boxMesh(w, h, d, color, x, y, z, rough);
+    m.castShadow = true; m.receiveShadow = true;
+    return m;
+  }
+
+  function humanoid(o) {
+    var g = new T.Group();
+    var skin = o.skin || 0xd0a273, cloth = o.cloth;
+    var legs = o.legs || 0x4a3826;
+    g.add(limb(0.27, 0.88, 0.27, legs, -0.19, 0.44, 0));
+    g.add(limb(0.27, 0.88, 0.27, legs, 0.19, 0.44, 0));
+    var torso = new T.Mesh(new T.CylinderGeometry(0.33, 0.44, 0.98, 9), std(cloth, 0.92));
+    torso.position.y = 1.34; g.add(torso);
+    g.add(limb(0.8, 0.13, 0.64, 0x4a3520, 0, 0.93, 0));
+    g.add(limb(0.21, 0.82, 0.21, o.sleeve || cloth, -0.43, 1.36, 0));
+    g.add(limb(0.21, 0.82, 0.21, o.sleeve || cloth, 0.43, 1.36, 0));
+    g.add(limb(0.19, 0.19, 0.19, skin, -0.43, 0.94, 0));
+    g.add(limb(0.19, 0.19, 0.19, skin, 0.43, 0.94, 0));
+    g.add(limb(0.17, 0.15, 0.17, skin, 0, 1.86, 0));
+    var head = new T.Mesh(new T.SphereGeometry(0.28, 12, 10), std(skin));
+    head.position.y = 2.06; g.add(head);
+    if (o.helmet) {
+      var hm = new T.Mesh(new T.SphereGeometry(0.31, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), std(o.helmet, 0.5, 0.45));
+      hm.position.y = 2.07; g.add(hm);
+    }
+    if (o.crest) g.add(coneMesh(0.1, 0.44, 6, o.crest, 0, 2.44, 0));
+    if (o.horns) {
+      var hl = coneMesh(0.08, 0.42, 6, 0xe8dfc8, -0.22, 2.28, 0); hl.rotation.z = 0.5; g.add(hl);
+      var hr = coneMesh(0.08, 0.42, 6, 0xe8dfc8, 0.22, 2.28, 0); hr.rotation.z = -0.5; g.add(hr);
+    }
+    if (o.cape) {
+      var cp = new T.Mesh(new T.PlaneGeometry(0.82, 1.15),
+        new T.MeshStandardMaterial({ color: o.cape, side: T.DoubleSide, roughness: 0.95 }));
+      cp.position.set(0, 1.32, -0.35); cp.rotation.x = 0.18; g.add(cp);
+    }
+    if (o.shield) {
+      var sh = new T.Mesh(new T.CylinderGeometry(0.44, 0.44, 0.1, 14), std(o.shield, 0.7));
+      sh.rotation.x = Math.PI / 2; sh.position.set(-0.54, 1.3, 0.12); g.add(sh);
+      var boss = new T.Mesh(new T.SphereGeometry(0.12, 8, 6), std(0xb8a878, 0.4, 0.5));
+      boss.position.set(-0.54, 1.3, 0.2); g.add(boss);
+    }
+    return g;
+  }
+
+  function creatureGriffin(e) {
+    var g = new T.Group();
+    var c = e.team === 0 ? 0xc9a34c : 0xb8863a;
+    var body = new T.Mesh(new T.SphereGeometry(0.78, 12, 10), std(c, 0.9));
+    body.scale.set(1.5, 0.86, 0.92); body.position.y = 1.55; g.add(body);
+    var neck = new T.Mesh(new T.CylinderGeometry(0.24, 0.32, 0.8, 8), std(c, 0.9));
+    neck.position.set(0.85, 2.0, 0); neck.rotation.z = -0.5; g.add(neck);
+    var head = new T.Mesh(new T.SphereGeometry(0.3, 10, 8), std(0xe8e2d0, 0.85));
+    head.position.set(1.25, 2.3, 0); g.add(head);
+    g.add(coneMesh(0.1, 0.4, 6, 0xe0a33a, 1.55, 2.26, 0)).rotation.z = -Math.PI / 2;
+    var wl = new T.Mesh(new T.PlaneGeometry(1.5, 1.9), new T.MeshStandardMaterial({ color: c, side: T.DoubleSide, roughness: 0.95 }));
+    wl.position.set(-0.1, 2.05, -0.75); wl.rotation.set(0.4, 0.3, 0.2); g.add(wl);
+    var wr = wl.clone(); wr.position.z = 0.75; wr.rotation.set(0.4, -0.3, -0.2); g.add(wr);
+    g.add(limb(0.16, 0.7, 0.16, 0xd8b45a, -0.35, 0.4, -0.3));
+    g.add(limb(0.16, 0.7, 0.16, 0xd8b45a, 0.35, 0.4, -0.3));
+    return g;
+  }
+
+  function creatureMinotaur(e) {
+    var g = new T.Group();
+    var hide = e.team === 0 ? 0x6b4a2c : 0x5a3324;
+    g.add(limb(0.34, 0.9, 0.34, hide, -0.26, 0.45, 0));
+    g.add(limb(0.34, 0.9, 0.34, hide, 0.26, 0.45, 0));
+    var torso = new T.Mesh(new T.CylinderGeometry(0.52, 0.66, 1.2, 9), std(hide, 0.95));
+    torso.position.y = 1.5; g.add(torso);
+    g.add(limb(0.26, 0.9, 0.26, hide, -0.6, 1.5, 0));
+    g.add(limb(0.26, 0.9, 0.26, hide, 0.6, 1.5, 0));
+    var head = new T.Mesh(new T.SphereGeometry(0.34, 10, 8), std(hide, 0.95));
+    head.position.y = 2.34; g.add(head);
+    var hl = coneMesh(0.1, 0.5, 6, 0xe8dfc8, -0.28, 2.52, 0); hl.rotation.z = 0.55; g.add(hl);
+    var hr = coneMesh(0.1, 0.5, 6, 0xe8dfc8, 0.28, 2.52, 0); hr.rotation.z = -0.55; g.add(hr);
+    g.add(limb(0.12, 2.6, 0.12, 0x6b4a2c, 0.72, 1.5, 0.1));
+    return g;
+  }
+
+  function creatureDragon(e) {
+    var g = new T.Group();
+    var c = e.team === 0 ? 0x4a6b3a : 0x6b3a2a;
+    var body = new T.Mesh(new T.SphereGeometry(0.9, 12, 10), std(c, 0.9));
+    body.scale.set(1.6, 0.9, 1.0); body.position.y = 1.9; g.add(body);
+    var neck = new T.Mesh(new T.CylinderGeometry(0.26, 0.4, 1.3, 8), std(c, 0.9));
+    neck.position.set(1.05, 2.55, 0); neck.rotation.z = -0.55; g.add(neck);
+    var head = new T.Mesh(new T.BoxGeometry(0.7, 0.42, 0.44), std(c, 0.9));
+    head.position.set(1.62, 3.0, 0); g.add(head);
+    g.add(coneMesh(0.09, 0.34, 6, 0xe8dfc8, 1.5, 3.28, -0.16)).rotation.z = 0.3;
+    var tail = new T.Mesh(new T.CylinderGeometry(0.1, 0.34, 1.9, 8), std(c, 0.9));
+    tail.position.set(-1.3, 1.6, 0); tail.rotation.z = 1.15; g.add(tail);
+    var wl = new T.Mesh(new T.PlaneGeometry(2.0, 2.3), new T.MeshStandardMaterial({ color: c, side: T.DoubleSide, roughness: 0.92, transparent: true, opacity: 0.94 }));
+    wl.position.set(-0.1, 2.5, -1.0); wl.rotation.set(0.35, 0.35, 0.25); g.add(wl);
+    var wr = wl.clone(); wr.position.z = 1.0; wr.rotation.set(0.35, -0.35, -0.25); g.add(wr);
+    g.add(limb(0.18, 0.85, 0.18, c, -0.4, 0.45, -0.4));
+    g.add(limb(0.18, 0.85, 0.18, c, 0.4, 0.45, -0.4));
+    return g;
+  }
+
   function buildUnit(e) {
     var g = new T.Group();
     var tc = teamColor(e.team);
-    var skin = 0xc99a6b, cloth = e.team === 0 ? 0x2f5fb0 : 0x9e2f2a;
-    var body, head;
-
-    if (e.type === "villager") {
-      body = new T.Mesh(new T.CapsuleGeometry(0.42, 0.75, 3, 8), std(0x9c7a4e));
-      body.position.y = 1.0;
-      head = new T.Mesh(new T.SphereGeometry(0.36, 10, 8), std(skin));
-      head.position.y = 1.85;
-      g.add(body); g.add(head);
-      var tool = boxMesh(0.12, 1.1, 0.12, 0x6b4a2c, 0.42, 1.15, 0.1);
-      tool.rotation.z = -0.4; g.add(tool);
+    var cloth = e.team === 0 ? 0x2f5fb0 : 0xb03a2e;
+    if (e.type === "griffin") g.add(creatureGriffin(e));
+    else if (e.type === "minotaur") g.add(creatureMinotaur(e));
+    else if (e.type === "dragon") g.add(creatureDragon(e));
+    else if (e.type === "villager") {
+      var v = humanoid({ cloth: 0x9c7a4e, sleeve: 0x8a6a40, legs: 0x4a3826, helmet: 0 });
+      g.add(v);
+      var axe = limb(0.11, 1.05, 0.11, 0x6b4a2c, 0.5, 1.15, 0.12);
+      axe.rotation.z = -0.35; g.add(axe);
+      g.add(limb(0.34, 0.24, 0.1, 0x8a939c, 0.66, 1.6, 0.12));
     } else if (e.type === "archer") {
-      body = new T.Mesh(new T.CapsuleGeometry(0.44, 0.8, 3, 8), std(cloth));
-      body.position.y = 1.05;
-      head = new T.Mesh(new T.SphereGeometry(0.34, 10, 8), std(skin));
-      head.position.y = 1.9;
-      g.add(body); g.add(head);
-      var bow = new T.Mesh(new T.TorusGeometry(0.55, 0.07, 6, 12, Math.PI * 1.25), std(0x6b4a2c));
-      bow.position.set(0.5, 1.3, 0.2); bow.rotation.y = Math.PI / 2;
-      g.add(bow);
-      g.add(coneMesh(0.34, 0.7, 8, cloth, 0, 2.32, 0));
+      g.add(humanoid({ cloth: cloth, sleeve: 0x3a5a2a, legs: 0x3f3324, helmet: 0x6b6b60, crest: 0x2f6b33 }));
+      var bow = new T.Mesh(new T.TorusGeometry(0.58, 0.06, 6, 14, Math.PI * 1.3), std(0x6b4a2c));
+      bow.position.set(0.52, 1.35, 0.22); bow.rotation.y = Math.PI / 2; g.add(bow);
+      g.add(limb(0.05, 1.0, 0.05, 0xe8e0c8, 0.52, 1.35, 0.22));
     } else if (e.type === "knight") {
-      body = new T.Mesh(new T.CapsuleGeometry(0.58, 1.0, 3, 8), std(e.team === 0 ? 0x2f5fae : 0xb03a2e, 0.75));
-      body.position.y = 1.3;
-      head = new T.Mesh(new T.SphereGeometry(0.4, 10, 8), std(0xb9c2cc, 0.4, 0.6));
-      head.position.y = 2.35;
-      g.add(body); g.add(head);
-      g.add(boxMesh(0.16, 3.0, 0.16, 0x8a939c, 0.6, 1.9, 0.15));
-      g.add(boxMesh(0.9, 1.5, 0.1, cloth, -0.5, 1.35, 0.2));
-      g.add(coneMesh(0.2, 0.8, 6, tc, 0, 2.9, 0));
+      g.add(humanoid({ cloth: cloth, sleeve: cloth, legs: 0x8a939c, helmet: 0xb9c2cc,
+        crest: tc, cape: cloth, shield: cloth }));
+      g.add(limb(0.13, 3.0, 0.13, 0x8a939c, 0.62, 1.9, 0.14));
+      g.add(coneMesh(0.14, 0.42, 6, 0xcfd6dd, 0.62, 3.5, 0.14));
+    } else if (e.type === "chieftain") {
+      g.add(humanoid({ cloth: 0x6b3a2a, sleeve: 0x5a2f22, legs: 0x3f2a1c,
+        helmet: 0x8a7a5a, horns: true, cape: 0x8a6a3c, shield: 0x7a5230 }));
+      var ca = limb(0.13, 1.5, 0.13, 0x5a3d22, 0.6, 1.3, 0.14);
+      ca.rotation.z = -0.3; g.add(ca);
+      g.add(limb(0.42, 0.34, 0.12, 0x9aa3ac, 0.78, 1.85, 0.14));
+    } else if (e.type === "champion") {
+      g.add(humanoid({ cloth: cloth, sleeve: 0x8a939c, legs: 0x8a939c,
+        helmet: 0xb9c2cc, crest: 0xe8d98a, cape: cloth, shield: 0xcfd6dd }));
+      g.add(limb(0.12, 1.7, 0.12, 0xd8dde2, 0.6, 1.5, 0.14));
+      g.add(limb(0.3, 0.12, 0.12, 0x8a6a3c, 0.6, 0.72, 0.14));
+    } else if (e.type === "paladin") {
+      g.add(humanoid({ cloth: 0xd8d2bc, sleeve: 0xb9c2cc, legs: 0x8a939c,
+        helmet: 0xe8e2c8, crest: 0xc8a24a, cape: tc, shield: 0xc8a24a }));
+      g.add(limb(0.14, 3.2, 0.14, 0xd8dde2, 0.64, 2.0, 0.14));
+      g.add(coneMesh(0.16, 0.5, 6, 0xe8d98a, 0.64, 3.72, 0.14));
     } else {
-      body = new T.Mesh(new T.CapsuleGeometry(0.46, 0.85, 3, 8), std(cloth));
-      body.position.y = 1.1;
-      head = new T.Mesh(new T.SphereGeometry(0.35, 10, 8), std(skin));
-      head.position.y = 1.95;
-      g.add(body); g.add(head);
-      g.add(boxMesh(0.13, 2.8, 0.13, 0x8a6a3c, 0.5, 1.6, 0.12));
-      var tip = coneMesh(0.2, 0.55, 6, 0xcfd6dd, 0.5, 3.05, 0.12);
-      g.add(tip);
-      g.add(coneMesh(0.33, 0.6, 8, tc, 0, 2.36, 0));
+      g.add(humanoid({ cloth: cloth, sleeve: cloth, legs: 0x4a3826, helmet: 0x8a8a80, crest: tc }));
+      g.add(limb(0.12, 2.8, 0.12, 0x8a6a3c, 0.52, 1.6, 0.12));
+      g.add(coneMesh(0.18, 0.5, 6, 0xcfd6dd, 0.52, 3.1, 0.12));
     }
-
-    body.castShadow = true; body.receiveShadow = true;
-    head.castShadow = true; head.receiveShadow = true;
+    g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 
     /* health bar */
     var bar = new T.Group();
@@ -429,7 +527,29 @@
   }
 
   /* ---------- sync ---------- */
+  var waterBuilt = false;
+  function buildWater() {
+    if (!CF.waterPockets) return;
+    var pockets = CF.waterPockets() || [];
+    for (var i = 0; i < pockets.length; i++) {
+      var p = pockets[i];
+      var w = new T.Mesh(new T.CircleGeometry(p.r, 24),
+        new T.MeshStandardMaterial({ color: 0x2f6d8a, roughness: 0.22, metalness: 0.12,
+          transparent: true, opacity: 0.88 }));
+      w.rotation.x = -Math.PI / 2;
+      w.position.set(p.x, 0.16, p.y);
+      w.receiveShadow = true;
+      scene.add(w);
+      var rim = new T.Mesh(new T.RingGeometry(p.r * 0.95, p.r * 1.08, 24),
+        new T.MeshStandardMaterial({ color: 0x6b5a3a, roughness: 1 }));
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.set(p.x, 0.21, p.y);
+      scene.add(rim);
+    }
+  }
+
   CFV.syncMeshes = function () {
+    if (!waterBuilt && CF.G) { buildWater(); waterBuilt = true; }
     var G = CF.G;
     if (!G || !scene) return;
     var seen = {}, i, e, g;
