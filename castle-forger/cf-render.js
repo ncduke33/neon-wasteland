@@ -1,0 +1,727 @@
+/* CASTLE FORGER :: render layer
+   three.js world, terrain, lighting, meshes, camera and pointer input. */
+(function () {
+  var CFV = window.CFV = {};
+  var T = THREE;
+  var scene, camera, renderer, stage;
+  var meshes = {}, selRings = [], ghost = null, ghostOk = true;
+  var fogMesh = null, fogCanvas = null, fogTex = null, fogAcc = 0;
+  var sun = null;
+  var cam = { tx: 0, tz: 0, dist: 150, pitch: 0.92 };
+  var dragBox = null, dragging = false, dragStart = null, dragNow = null;
+  var panning = false, panLast = null, pointers = {};
+  var TEAM = [0x3f7dff, 0xe2483c];
+
+  CFV.TEAM = TEAM;
+
+  function std(color, rough, metal) {
+    return new T.MeshStandardMaterial({
+      color: color,
+      roughness: rough === undefined ? 0.85 : rough,
+      metalness: metal === undefined ? 0.02 : metal
+    });
+  }
+  function boxMesh(w, h, d, color, x, y, z, rough) {
+    var m = new T.Mesh(new T.BoxGeometry(w, h, d), std(color, rough));
+    m.position.set(x || 0, y || 0, z || 0);
+    m.castShadow = true; m.receiveShadow = true;
+    return m;
+  }
+  function coneMesh(r, h, seg, color, x, y, z) {
+    var m = new T.Mesh(new T.ConeGeometry(r, h, seg), std(color, 0.9));
+    m.position.set(x || 0, y || 0, z || 0);
+    m.castShadow = true; m.receiveShadow = true;
+    return m;
+  }
+  function cylMesh(r, h, color, x, y, z) {
+    var m = new T.Mesh(new T.CylinderGeometry(r, r, h, 10), std(color, 0.9));
+    m.position.set(x || 0, y || 0, z || 0);
+    m.castShadow = true; m.receiveShadow = true;
+    return m;
+  }
+
+  /* ---------- procedural textures ---------- */
+  function groundTexture() {
+    var c = document.createElement("canvas");
+    c.width = c.height = 512;
+    var g = c.getContext("2d");
+    g.fillStyle = "#3d6b33"; g.fillRect(0, 0, 512, 512);
+    var i, x, y, v, r;
+    for (i = 0; i < 5200; i++) {
+      x = Math.random() * 512; y = Math.random() * 512; v = Math.random();
+      g.fillStyle = v > 0.74 ? "rgba(104,150,78,0.30)"
+        : v > 0.44 ? "rgba(52,90,44,0.34)"
+        : "rgba(70,110,54,0.26)";
+      r = 1 + Math.random() * 3.2;
+      g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+    }
+    g.strokeStyle = "rgba(126,168,96,0.22)"; g.lineWidth = 1;
+    for (i = 0; i < 2200; i++) {
+      x = Math.random() * 512; y = Math.random() * 512;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() * 3 - 1.5), y - 2 - Math.random() * 3); g.stroke();
+    }
+    var t = new T.CanvasTexture(c);
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.repeat.set(10, 10);
+    t.anisotropy = 8;
+    if ("colorSpace" in t && T.SRGBColorSpace) t.colorSpace = T.SRGBColorSpace;
+    return t;
+  }
+
+  /* ---------- world ---------- */
+  CFV.init = function (stageEl) {
+    stage = stageEl;
+    var W = CF.WORLD;
+
+    renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(stage.clientWidth || 360, stage.clientHeight || 640);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    if ("toneMapping" in renderer) {
+      renderer.toneMapping = T.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+    }
+    if ("outputColorSpace" in renderer && T.SRGBColorSpace) renderer.outputColorSpace = T.SRGBColorSpace;
+    stage.appendChild(renderer.domElement);
+
+    scene = new T.Scene();
+    scene.background = new T.Color(0x8fb6d8);
+    scene.fog = new T.Fog(0x8fb6d8, W * 0.75, W * 1.7);
+
+    camera = new T.PerspectiveCamera(46, (stage.clientWidth || 360) / (stage.clientHeight || 640), 0.5, 2400);
+
+    scene.add(new T.HemisphereLight(0xcfe8ff, 0x2b3a22, 0.95));
+    sun = new T.DirectionalLight(0xfff3d6, 2.0);
+    sun.position.set(-W * 0.42, W * 0.72, W * 0.30);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    var d = W * 0.62;
+    sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = W * 2.2;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.6;
+    scene.add(sun);
+    scene.add(sun.target);
+
+    /* ground: textured, gently undulating, vertex coloured */
+    var seg = 110;
+    var geo = new T.PlaneGeometry(W, W, seg, seg);
+    geo.rotateX(-Math.PI / 2);
+    var pos = geo.attributes.position;
+    var colors = [];
+    var base = new T.Color();
+    for (var i = 0; i < pos.count; i++) {
+      var px = pos.getX(i), pz = pos.getZ(i);
+      var h = Math.sin(px * 0.013) * Math.cos(pz * 0.011) * 0.55
+            + Math.sin(px * 0.041 + 1.7) * 0.16;
+      pos.setY(i, h);
+      var tint = 0.82 + 0.18 * (Math.sin(px * 0.05) * 0.5 + 0.5) * (Math.cos(pz * 0.06) * 0.5 + 0.5);
+      base.setRGB(0.30 * tint, 0.47 * tint, 0.24 * tint);
+      colors.push(base.r, base.g, base.b);
+    }
+    geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    var ground = new T.Mesh(geo, new T.MeshStandardMaterial({
+      map: groundTexture(), vertexColors: true, roughness: 1, metalness: 0
+    }));
+    ground.position.set(W / 2, 0, W / 2);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    /* fog of war overlay */
+    fogCanvas = document.createElement("canvas");
+    fogCanvas.width = CF.GRID * 2; fogCanvas.height = CF.GRID * 2;
+    fogTex = new T.CanvasTexture(fogCanvas);
+    fogTex.magFilter = T.LinearFilter; fogTex.minFilter = T.LinearFilter;
+    fogMesh = new T.Mesh(new T.PlaneGeometry(W, W),
+      new T.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false, opacity: 1 }));
+    fogMesh.rotation.x = -Math.PI / 2;
+    fogMesh.position.set(W / 2, 6, W / 2);
+    scene.add(fogMesh);
+
+    /* drag selection outline */
+    dragBox = document.createElement("div");
+    dragBox.id = "dragbox";
+    dragBox.style.cssText = "position:absolute;pointer-events:none;display:none;z-index:40;" +
+      "border:2px solid #8dffb0;background:rgba(141,255,176,0.14);border-radius:4px;" +
+      "box-shadow:0 0 12px rgba(141,255,176,0.55),inset 0 0 12px rgba(141,255,176,0.18)";
+    stage.appendChild(dragBox);
+
+    bindInput();
+    window.addEventListener("resize", resize);
+    resize();
+    return scene;
+  };
+
+  function resize() {
+    if (!renderer || !stage) return;
+    var w = stage.clientWidth || 360, h = stage.clientHeight || 640;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  CFV.resize = resize;
+
+  CFV.focus = function (x, z) {
+    cam.tx = x === undefined ? CF.WORLD / 2 : x;
+    cam.tz = z === undefined ? CF.WORLD / 2 : z;
+  };
+  CFV.zoomBy = function (f) {
+    cam.dist = Math.max(48, Math.min(320, cam.dist * f));
+  };
+  CFV.camera = function () { return camera; };
+  CFV.scene = function () { return scene; };
+
+  function updateCamera() {
+    var cy = Math.sin(cam.pitch) * cam.dist;
+    var cz = Math.cos(cam.pitch) * cam.dist;
+    camera.position.set(cam.tx, cy, cam.tz + cz);
+    camera.lookAt(cam.tx, 0, cam.tz);
+    if (sun) {
+      sun.position.set(cam.tx - CF.WORLD * 0.42, CF.WORLD * 0.72, cam.tz + CF.WORLD * 0.30);
+      sun.target.position.set(cam.tx, 0, cam.tz);
+      sun.target.updateMatrixWorld();
+    }
+  }
+  CFV.updateCamera = updateCamera;
+
+  /* ---------- meshes ---------- */
+  function teamColor(team) { return TEAM[team] || TEAM[0]; }
+
+  function buildNode(e) {
+    var g = new T.Group();
+    if (e.res === "wood") {
+      g.add(cylMesh(0.45, 3.0, 0x6b4a2c, 0, 1.5, 0));
+      g.add(coneMesh(2.3, 3.2, 7, 0x2f6b33, 0, 3.5, 0));
+      g.add(coneMesh(1.7, 2.6, 7, 0x3a7d3c, 0, 5.0, 0));
+      g.add(coneMesh(1.1, 1.9, 7, 0x46904a, 0, 6.2, 0));
+    } else if (e.res === "gold") {
+      for (var i = 0; i < 3; i++) {
+        var o = new T.Mesh(new T.OctahedronGeometry(0.95 + i * 0.16), std(0xe0b23a, 0.35, 0.65));
+        o.position.set((i - 1) * 1.5, 1.0, (i % 2) * 1.1 - 0.5);
+        o.rotation.y = i; o.castShadow = true; o.receiveShadow = true;
+        g.add(o);
+      }
+      g.add(cylMesh(2.1, 0.5, 0x6f6350, 0, 0.25, 0));
+    } else if (e.res === "stone") {
+      for (var j = 0; j < 4; j++) {
+        var r = new T.Mesh(new T.DodecahedronGeometry(1.0 + (j % 2) * 0.35), std(0x8b8f96, 0.95));
+        r.position.set((j - 1.5) * 1.3, 0.8, ((j % 2) - 0.5) * 1.6);
+        r.rotation.set(j, j * 1.7, 0);
+        r.castShadow = true; r.receiveShadow = true;
+        g.add(r);
+      }
+    } else {
+      for (var k = 0; k < 3; k++) {
+        var b = new T.Mesh(new T.SphereGeometry(0.72, 8, 6), std(0xc4433f, 0.85));
+        b.position.set((k - 1) * 1.25, 0.7, (k % 2) * 1.2 - 0.6);
+        b.castShadow = true; b.receiveShadow = true;
+        g.add(b);
+      }
+      g.add(cylMesh(0.12, 0.7, 0x4a6b32, 0, 0.35, 0));
+    }
+    return g;
+  }
+
+  function buildBuilding(e) {
+    var g = new T.Group();
+    var tc = teamColor(e.team);
+    var WALL = 0xdfd6bd, WALL2 = 0xc9bfa4, ROOF = e.team === 0 ? 0x2f5fb0 : 0x9e2f2a;
+    var STONE = 0x9a9a95, STONE2 = 0x7d7d78, WOOD = 0x7a5636;
+
+    switch (e.type) {
+      case "towncenter":
+        g.add(boxMesh(19, 2.2, 19, STONE, 0, 1.1, 0));
+        g.add(boxMesh(15, 7, 15, WALL, 0, 5.6, 0));
+        g.add(boxMesh(15.6, 0.7, 15.6, WALL2, 0, 9.2, 0));
+        var roof = coneMesh(12.4, 6.2, 4, ROOF, 0, 12.6, 0);
+        roof.rotation.y = Math.PI / 4;
+        g.add(roof);
+        var cx;
+        for (var i = 0; i < 4; i++) {
+          cx = [[-7.4, -7.4], [7.4, -7.4], [-7.4, 7.4], [7.4, 7.4]][i];
+          g.add(cylMesh(1.9, 10.5, STONE2, cx[0], 5.25, cx[1]));
+          g.add(coneMesh(2.6, 3.4, 8, ROOF, cx[0], 12.2, cx[1]));
+        }
+        g.add(boxMesh(0.4, 6, 0.4, WOOD, 0, 15, 0));
+        var flag = boxMesh(3.4, 1.9, 0.14, tc, 1.8, 17.2, 0);
+        g.add(flag);
+        g.add(boxMesh(2.6, 4.2, 0.35, 0x5a3d22, 0, 2.6, 9.6));
+        break;
+      case "house":
+        g.add(boxMesh(8.4, 1.0, 8.4, STONE2, 0, 0.5, 0));
+        g.add(boxMesh(7.2, 4.4, 7.2, WALL, 0, 3.2, 0));
+        var hr = coneMesh(5.6, 3.4, 4, ROOF, 0, 7.0, 0);
+        hr.rotation.y = Math.PI / 4;
+        g.add(hr);
+        g.add(boxMesh(0.3, 2.6, 0.3, 0x4a3520, 1.6, 8.4, 1.2));
+        g.add(boxMesh(1.4, 2.2, 0.25, 0x5a3d22, 0, 2.1, 3.65));
+        break;
+      case "barracks":
+        g.add(boxMesh(15, 1.0, 12, STONE2, 0, 0.5, 0));
+        g.add(boxMesh(13.6, 4.8, 10.6, WALL, 0, 3.4, 0));
+        g.add(boxMesh(14.2, 0.6, 11.2, WALL2, 0, 6.1, 0));
+        g.add(boxMesh(11.5, 3.2, 8.6, ROOF, 0, 8.0, 0));
+        g.add(boxMesh(0.35, 5.5, 0.35, WOOD, -5.4, 9.6, 4.2));
+        g.add(boxMesh(2.8, 1.6, 0.12, tc, -4.0, 11.4, 4.2));
+        g.add(boxMesh(2.4, 3.0, 0.3, 0x5a3d22, 0, 2.5, 5.4));
+        break;
+      case "tower":
+        g.add(cylMesh(3.4, 1.2, STONE2, 0, 0.6, 0));
+        g.add(cylMesh(2.8, 9.5, STONE, 0, 5.4, 0));
+        g.add(cylMesh(3.2, 0.8, STONE2, 0, 10.4, 0));
+        g.add(coneMesh(3.6, 4.0, 8, ROOF, 0, 12.6, 0));
+        g.add(boxMesh(0.3, 3.0, 0.3, WOOD, 0, 16.0, 0));
+        g.add(boxMesh(2.2, 1.2, 0.1, tc, 1.1, 17.2, 0));
+        break;
+      case "wall":
+        g.add(boxMesh(3.7, 2.9, 3.7, STONE, 0, 1.45, 0, 0.95));
+        g.add(boxMesh(3.9, 0.5, 3.9, STONE2, 0, 3.05, 0));
+        g.add(boxMesh(3.0, 0.9, 3.0, STONE2, 0, 3.7, 0));
+        break;
+      case "farm":
+        g.add(boxMesh(7.6, 0.4, 7.6, 0x6b5334, 0, 0.2, 0));
+        for (var r2 = -2; r2 <= 2; r2++) {
+          g.add(boxMesh(7.0, 0.5, 0.5, 0x7fa64a, 0, 0.62, r2 * 1.4));
+        }
+        g.add(boxMesh(0.3, 2.2, 0.3, WOOD, 3.2, 1.1, 3.2));
+        break;
+      case "lumbercamp":
+        g.add(boxMesh(6.4, 3.4, 5.4, WALL, 0, 2.7, 0));
+        g.add(boxMesh(7.2, 1.6, 6.2, ROOF, 0, 5.0, 0));
+        g.add(cylMesh(0.55, 5.0, 0x6b4a2c, -3.6, 1.0, 2.0).rotateZ(1.2) || cylMesh(0.55, 5.0, 0x6b4a2c, -3.6, 1.0, 2.0));
+        g.add(cylMesh(0.5, 4.2, 0x7a5636, -4.4, 0.6, 2.4));
+        break;
+      case "miningcamp":
+        g.add(boxMesh(6.0, 3.2, 5.2, WALL, 0, 2.6, 0));
+        g.add(boxMesh(6.8, 1.5, 6.0, ROOF, 0, 4.8, 0));
+        g.add(boxMesh(2.2, 1.4, 2.2, STONE2, 3.2, 0.7, 1.6));
+        g.add(boxMesh(1.4, 1.0, 1.4, STONE, 3.6, 1.9, 1.2));
+        break;
+      default:
+        g.add(boxMesh(6, 3.4, 6, WALL, 0, 1.7, 0));
+        g.add(boxMesh(7, 1.6, 7, ROOF, 0, 4.2, 0));
+    }
+
+    /* construction scaffold */
+    if (e.progress !== undefined && e.progress < 1) {
+      g.traverse(function (o) {
+        if (o.isMesh && o.material) {
+          o.material = o.material.clone();
+          o.material.transparent = true;
+          o.material.opacity = 0.45;
+        }
+      });
+    }
+    g.userData.team = e.team;
+    return g;
+  }
+
+  function buildUnit(e) {
+    var g = new T.Group();
+    var tc = teamColor(e.team);
+    var skin = 0xc99a6b, cloth = e.team === 0 ? 0x2f5fb0 : 0x9e2f2a;
+    var body, head;
+
+    if (e.type === "villager") {
+      body = new T.Mesh(new T.CapsuleGeometry(0.42, 0.75, 3, 8), std(0x9c7a4e));
+      body.position.y = 1.0;
+      head = new T.Mesh(new T.SphereGeometry(0.36, 10, 8), std(skin));
+      head.position.y = 1.85;
+      g.add(body); g.add(head);
+      var tool = boxMesh(0.12, 1.1, 0.12, 0x6b4a2c, 0.42, 1.15, 0.1);
+      tool.rotation.z = -0.4; g.add(tool);
+    } else if (e.type === "archer") {
+      body = new T.Mesh(new T.CapsuleGeometry(0.44, 0.8, 3, 8), std(cloth));
+      body.position.y = 1.05;
+      head = new T.Mesh(new T.SphereGeometry(0.34, 10, 8), std(skin));
+      head.position.y = 1.9;
+      g.add(body); g.add(head);
+      var bow = new T.Mesh(new T.TorusGeometry(0.55, 0.07, 6, 12, Math.PI * 1.25), std(0x6b4a2c));
+      bow.position.set(0.5, 1.3, 0.2); bow.rotation.y = Math.PI / 2;
+      g.add(bow);
+      g.add(coneMesh(0.34, 0.7, 8, cloth, 0, 2.32, 0));
+    } else if (e.type === "knight") {
+      body = new T.Mesh(new T.CapsuleGeometry(0.58, 1.0, 3, 8), std(0xb9c2cc, 0.4, 0.6));
+      body.position.y = 1.3;
+      head = new T.Mesh(new T.SphereGeometry(0.4, 10, 8), std(0xb9c2cc, 0.4, 0.6));
+      head.position.y = 2.35;
+      g.add(body); g.add(head);
+      g.add(boxMesh(0.16, 3.0, 0.16, 0x8a939c, 0.6, 1.9, 0.15));
+      g.add(boxMesh(0.9, 1.5, 0.1, cloth, -0.5, 1.35, 0.2));
+      g.add(coneMesh(0.2, 0.8, 6, tc, 0, 2.9, 0));
+    } else {
+      body = new T.Mesh(new T.CapsuleGeometry(0.46, 0.85, 3, 8), std(cloth));
+      body.position.y = 1.1;
+      head = new T.Mesh(new T.SphereGeometry(0.35, 10, 8), std(skin));
+      head.position.y = 1.95;
+      g.add(body); g.add(head);
+      g.add(boxMesh(0.13, 2.8, 0.13, 0x8a6a3c, 0.5, 1.6, 0.12));
+      var tip = coneMesh(0.2, 0.55, 6, 0xcfd6dd, 0.5, 3.05, 0.12);
+      g.add(tip);
+      g.add(coneMesh(0.33, 0.6, 8, tc, 0, 2.36, 0));
+    }
+
+    body.castShadow = true; body.receiveShadow = true;
+    head.castShadow = true; head.receiveShadow = true;
+
+    /* health bar */
+    var bar = new T.Group();
+    var bg = new T.Mesh(new T.PlaneGeometry(1.7, 0.26), new T.MeshBasicMaterial({ color: 0x120c0c, transparent: true, opacity: 0.85 }));
+    var fg = new T.Mesh(new T.PlaneGeometry(1.6, 0.17), new T.MeshBasicMaterial({ color: 0x4ade80 }));
+    fg.position.z = 0.01;
+    bar.add(bg); bar.add(fg);
+    bar.position.y = 2.9;
+    bar.visible = false;
+    bar.userData.fill = fg;
+    g.add(bar);
+    g.userData.bar = bar;
+    g.userData.team = e.team;
+    return g;
+  }
+
+  function buildMesh(e) {
+    var g;
+    if (e.kind === "unit") g = buildUnit(e);
+    else if (e.kind === "building") g = buildBuilding(e);
+    else g = buildNode(e);
+    g.userData.kind = e.kind;
+    g.userData.eid = e.id;
+    g.position.set(e.x, 0, e.y);
+    scene.add(g);
+    meshes[e.id] = g;
+    return g;
+  }
+
+  /* ---------- sync ---------- */
+  CFV.syncMeshes = function () {
+    var G = CF.G;
+    if (!G || !scene) return;
+    var seen = {}, i, e, g;
+    for (i = 0; i < G.ents.length; i++) {
+      e = G.ents[i];
+      seen[e.id] = 1;
+      if (!meshes[e.id]) buildMesh(e);
+      g = meshes[e.id];
+      g.position.x = e.x;
+      g.position.z = e.y;
+
+      if (e.team === 1 && CF.isVisible) g.visible = CF.isVisible(e.x, e.y);
+      else g.visible = true;
+
+      if (e.kind === "unit") {
+        var ud = g.userData;
+        var dx = e.x - (ud.px === undefined ? e.x : ud.px);
+        var dz = e.y - (ud.pz === undefined ? e.y : ud.pz);
+        var moved = dx * dx + dz * dz > 0.0004;
+        if (moved) {
+          ud.face = Math.atan2(dx, dz);
+          ud.bob = (ud.bob || 0) + 0.35;
+        }
+        ud.px = e.x; ud.pz = e.y;
+        g.rotation.y = ud.face || 0;
+        var bobY = moved ? Math.abs(Math.sin(ud.bob || 0)) * 0.16 : 0;
+        g.position.y = bobY;
+        if (ud.bar) {
+          var ratio = Math.max(0, Math.min(1, e.hp / (e.maxHp || 1)));
+          ud.bar.visible = ratio < 0.999;
+          ud.bar.userData.fill.scale.x = ratio;
+          ud.bar.userData.fill.position.x = -(1 - ratio) * 0.8;
+          ud.bar.rotation.y = Math.atan2(
+            camera.position.x - e.x, camera.position.z - e.y);
+        }
+      }
+    }
+    for (var id in meshes) {
+      if (!seen[id]) { scene.remove(meshes[id]); delete meshes[id]; }
+    }
+
+    /* selection rings */
+    for (i = 0; i < selRings.length; i++) scene.remove(selRings[i]);
+    selRings = [];
+    var sel = CF.selected();
+    for (i = 0; i < sel.length; i++) {
+      e = sel[i];
+      var rr = new T.Mesh(new T.RingGeometry(1.5, 2.15, 22),
+        new T.MeshBasicMaterial({ color: 0x8dffb0, transparent: true, opacity: 0.95, side: T.DoubleSide }));
+      rr.rotation.x = -Math.PI / 2;
+      rr.position.set(e.x, 0.16, e.y);
+      scene.add(rr); selRings.push(rr);
+    }
+
+    /* placement ghost */
+    if (CF.G.placing && CF.G.ghost) {
+      showGhost(CF.G.placing, CF.G.ghost.x, CF.G.ghost.y);
+    } else if (ghost) {
+      scene.remove(ghost); ghost = null;
+    }
+
+    /* fog repaint */
+    fogAcc += 0.016;
+    if (fogAcc > 0.25) { fogAcc = 0; paintFog(); }
+  };
+
+  function paintFog() {
+    if (!fogCanvas || !CF.fogAt) return;
+    var ctx = fogCanvas.getContext("2d");
+    var n = fogCanvas.width, cell = n / CF.GRID, tx, ty, f;
+    ctx.clearRect(0, 0, n, n);
+    for (ty = 0; ty < CF.GRID; ty++) {
+      for (tx = 0; tx < CF.GRID; tx++) {
+        f = CF.fogAt(tx, ty);
+        if (f === 2) continue;
+        ctx.fillStyle = f === 1 ? "rgba(6,10,16,0.62)" : "rgba(3,5,9,0.96)";
+        ctx.fillRect(tx * cell, ty * cell, cell + 0.6, cell + 0.6);
+      }
+    }
+    fogTex.needsUpdate = true;
+  }
+
+  function showGhost(type, x, y) {
+    var d = CF.BUILDINGS[type];
+    if (!d) return;
+    var w = d.w * 4, h = d.h * 4;
+    if (!ghost) {
+      ghost = new T.Group();
+      var solid = new T.Mesh(new T.BoxGeometry(1, 1, 1),
+        new T.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.28, depthWrite: false }));
+      solid.name = "solid";
+      ghost.add(solid);
+      var edges = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)),
+        new T.LineBasicMaterial({ color: 0x8dffb0 }));
+      edges.name = "edges";
+      ghost.add(edges);
+      scene.add(ghost);
+    }
+    ghostOk = CF.canPlace(type, x, y);
+    ghost.position.set(x, 1.2, y);
+    ghost.scale.set(w, 2.4, h);
+    var col = ghostOk ? 0x4ade80 : 0xff4d4d;
+    ghost.getObjectByName("solid").material.color.setHex(col);
+    ghost.getObjectByName("edges").material.color.setHex(ghostOk ? 0x8dffb0 : 0xff8080);
+  }
+
+  /* ---------- picking ---------- */
+  var ray = new T.Raycaster();
+  var ndc = new T.Vector2();
+  function groundAt(clientX, clientY) {
+    var r = renderer.domElement.getBoundingClientRect();
+    ndc.x = ((clientX - r.left) / r.width) * 2 - 1;
+    ndc.y = -((clientY - r.top) / r.height) * 2 + 1;
+    ray.setFromCamera(ndc, camera);
+    var p = new T.Vector3();
+    var hit = ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), p);
+    return hit ? { x: p.x, y: p.z } : null;
+  }
+  CFV.groundAt = groundAt;
+
+  function pickEntity(clientX, clientY) {
+    var r = renderer.domElement.getBoundingClientRect();
+    ndc.x = ((clientX - r.left) / r.width) * 2 - 1;
+    ndc.y = -((clientY - r.top) / r.height) * 2 + 1;
+    ray.setFromCamera(ndc, camera);
+    var list = [];
+    for (var id in meshes) if (meshes[id].visible) list.push(meshes[id]);
+    var hits = ray.intersectObjects(list, true);
+    if (!hits.length) return null;
+    var o = hits[0].object;
+    while (o && !o.userData.eid) o = o.parent;
+    if (!o) return null;
+    var e = CF.byId(o.userData.eid);
+    if (!e || e.dead) return null;
+    if (e.team === 1 && CF.isVisible && !CF.isVisible(e.x, e.y)) return null;
+    return e;
+  }
+
+  /* ---------- input ---------- */
+  function bindInput() {
+    var el = renderer.domElement;
+    el.style.touchAction = "none";
+
+    el.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+
+    el.addEventListener("pointerdown", function (ev) {
+      el.setPointerCapture && el.setPointerCapture(ev.pointerId);
+      pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+      var n = Object.keys(pointers).length;
+      if (n === 2) { panning = false; dragging = false; hideDrag(); return; }
+      if (ev.button === 2 || ev.button === 1) {
+        panning = true; panLast = { x: ev.clientX, y: ev.clientY };
+        return;
+      }
+      dragStart = { x: ev.clientX, y: ev.clientY };
+      dragNow = { x: ev.clientX, y: ev.clientY };
+      dragging = false;
+    });
+
+    el.addEventListener("pointermove", function (ev) {
+      if (pointers[ev.pointerId]) { pointers[ev.pointerId].x = ev.clientX; pointers[ev.pointerId].y = ev.clientY; }
+      var n = Object.keys(pointers).length;
+      if (n >= 2) {
+        var ids = Object.keys(pointers);
+        var a = pointers[ids[0]], b = pointers[ids[1]];
+        var d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinchPrev) CFV.zoomBy(pinchPrev / Math.max(1, d));
+        pinchPrev = d;
+        return;
+      }
+      pinchPrev = 0;
+
+      if (panning && panLast) {
+        var dx = ev.clientX - panLast.x, dy = ev.clientY - panLast.y;
+        var scale = cam.dist * 0.0016;
+        cam.tx -= dx * scale;
+        cam.tz -= dy * scale * 1.15;
+        panLast = { x: ev.clientX, y: ev.clientY };
+        return;
+      }
+
+      if (dragStart) {
+        dragNow = { x: ev.clientX, y: ev.clientY };
+        var mx = Math.abs(dragNow.x - dragStart.x), my = Math.abs(dragNow.y - dragStart.y);
+        if (mx > 6 || my > 6) dragging = true;
+        if (dragging) drawDrag();
+        return;
+      }
+
+      if (CF.G && CF.G.placing) {
+        var g2 = groundAt(ev.clientX, ev.clientY);
+        if (g2) { CF.G.ghost = { x: g2.x, y: g2.y }; }
+      }
+    });
+
+    function endPointer(ev) {
+      delete pointers[ev.pointerId];
+      if (Object.keys(pointers).length === 0) pinchPrev = 0;
+      if (panning) { panning = false; panLast = null; return; }
+
+      if (dragStart && dragging) {
+        var r = renderer.domElement.getBoundingClientRect();
+        var x0 = Math.min(dragStart.x, dragNow.x), x1 = Math.max(dragStart.x, dragNow.x);
+        var y0 = Math.min(dragStart.y, dragNow.y), y1 = Math.max(dragStart.y, dragNow.y);
+        var ids2 = [];
+        var G = CF.G;
+        for (var i = 0; i < G.ents.length; i++) {
+          var e = G.ents[i];
+          if (e.kind !== "unit" || e.team !== 0) continue;
+          if (CF.isVisible && !CF.isVisible(e.x, e.y)) continue;
+          var p = new T.Vector3(e.x, 1, e.y).project(camera);
+          var sx = r.left + (p.x * 0.5 + 0.5) * r.width;
+          var sy = r.top + (-p.y * 0.5 + 0.5) * r.height;
+          if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) ids2.push(e.id);
+        }
+        if (CF.select) CF.select(ids2);
+        hideDrag();
+        dragStart = null; dragging = false;
+        if (window.CFUI) CFUI.onSelectChange();
+        return;
+      }
+
+      dragStart = null; dragging = false; hideDrag();
+
+      var clicked = pickEntity(ev.clientX, ev.clientY);
+      if (CF.G && CF.G.placing) {
+        var gp = groundAt(ev.clientX, ev.clientY);
+        if (gp) {
+          var res = CF.placeBuilding(CF.G.placing, gp.x, gp.y, 0);
+          if (window.CFUI) CFUI.toast(res && res.msg ? res.msg : "");
+          if (res && res.ok) {
+            CF.G.placing = null;
+            CF.G.ghost = null;
+            if (window.CFUI) CFUI.onSelectChange();
+          }
+        }
+        return;
+      }
+      if (clicked) {
+        if (CF.select) CF.select([clicked.id]);
+        if (window.CFUI) CFUI.onSelectChange();
+      } else {
+        if (CF.select) CF.select([]);
+        if (window.CFUI) CFUI.onSelectChange();
+      }
+    }
+    el.addEventListener("pointerup", endPointer);
+    el.addEventListener("pointercancel", function (ev) { delete pointers[ev.pointerId]; hideDrag(); dragStart = null; panning = false; });
+
+    /* right click command */
+    el.addEventListener("pointerup", function (ev) {
+      if (ev.button !== 2) return;
+      var sel = CF.selected();
+      if (!sel.length) return;
+      var target = pickEntity(ev.clientX, ev.clientY);
+      var g = groundAt(ev.clientX, ev.clientY);
+      if (target && target.team === 1) {
+        CF.command({ kind: "attack", targetId: target.id });
+      } else if (target && target.kind === "node") {
+        CF.command({ kind: "gather", targetId: target.id });
+      } else if (target && target.kind === "building" && target.team === 0 && target.progress < 1) {
+        CF.command({ kind: "build", targetId: target.id });
+      } else if (g) {
+        CF.command({ kind: "move", x: g.x, y: g.y });
+        if (window.CFUI) CFUI.ping(g.x, g.y);
+      }
+    });
+
+    el.addEventListener("wheel", function (ev) {
+      ev.preventDefault();
+      CFV.zoomBy(ev.deltaY > 0 ? 1.12 : 0.89);
+    }, { passive: false });
+
+    window.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") {
+        if (CF.G) { CF.G.placing = null; CF.G.ghost = null; }
+        if (window.CFUI) CFUI.closePanel();
+      }
+      if (ev.key === "h" || ev.key === "H") {
+        var tc = null, G = CF.G;
+        for (var i = 0; G && i < G.ents.length; i++) {
+          if (G.ents[i].type === "towncenter" && G.ents[i].team === 0) tc = G.ents[i];
+        }
+        if (tc) CFV.focus(tc.x, tc.y);
+      }
+      if (ev.key === "ArrowLeft") cam.tx -= 14;
+      if (ev.key === "ArrowRight") cam.tx += 14;
+      if (ev.key === "ArrowUp") cam.tz -= 14;
+      if (ev.key === "ArrowDown") cam.tz += 14;
+    });
+  }
+
+  var pinchPrev = 0;
+
+  function drawDrag() {
+    var r = renderer.domElement.getBoundingClientRect();
+    var x0 = Math.min(dragStart.x, dragNow.x) - r.left;
+    var y0 = Math.min(dragStart.y, dragNow.y) - r.top;
+    var w = Math.abs(dragNow.x - dragStart.x);
+    var h = Math.abs(dragNow.y - dragStart.y);
+    dragBox.style.display = "block";
+    dragBox.style.left = x0 + "px";
+    dragBox.style.top = y0 + "px";
+    dragBox.style.width = w + "px";
+    dragBox.style.height = h + "px";
+  }
+  function hideDrag() { if (dragBox) dragBox.style.display = "none"; }
+
+  CFV.ping = function (x, z) {
+    var ring = new T.Mesh(new T.RingGeometry(1.2, 1.9, 20),
+      new T.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.9, side: T.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.3, z);
+    scene.add(ring);
+    var t0 = performance.now();
+    (function anim() {
+      var k = (performance.now() - t0) / 520;
+      if (k >= 1) { scene.remove(ring); return; }
+      ring.scale.setScalar(1 + k * 1.6);
+      ring.material.opacity = 0.9 * (1 - k);
+      requestAnimationFrame(anim);
+    })();
+  };
+
+  CFV.render = function () {
+    if (renderer && scene && camera) renderer.render(scene, camera);
+  };
+})();
