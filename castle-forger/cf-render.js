@@ -513,9 +513,56 @@
     return g;
   }
 
+  /* ---------- CC0 model library (Quaternius, via poly.pizza) ---------- */
+  var MODELS = {};
+  var TILEW = 4;
+  function buildingFromModel(e) {
+    var src = MODELS[e.type];
+    if (!src) return null;
+    var g = new T.Group();
+    var m = src.clone(true);
+    var bb = new T.Box3().setFromObject(m);
+    var size = new T.Vector3(); bb.getSize(size);
+    var d = (CF.BUILDINGS && CF.BUILDINGS[e.type]) || { w: 2, h: 2 };
+    var want = d.w * TILEW * 0.98;
+    var span = Math.max(size.x, size.z) || 1;
+    var sc = want / span;
+    m.scale.setScalar(sc);
+    bb.setFromObject(m);
+    m.position.x -= (bb.min.x + bb.max.x) / 2;
+    m.position.z -= (bb.min.z + bb.max.z) / 2;
+    m.position.y -= bb.min.y;
+    m.traverse(function (o) {
+      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+    });
+    g.add(m);
+    /* team plinth so ownership reads at a glance */
+    var ring = new T.Mesh(new T.CircleGeometry(want * 0.62, 18),
+      new T.MeshStandardMaterial({ color: e.team === 0 ? 0x2f5fae : 0xb03a2e, roughness: 0.95 }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.07;
+    g.add(ring);
+    return g;
+  }
+
+  function loadModels(done) {
+    if (!window.GLTFLoader) { if (done) done(0); return; }
+    var loader = new window.GLTFLoader();
+    var keys = Object.keys(CF.BUILDINGS || {});
+    var pending = keys.length, loaded = 0;
+    keys.forEach(function (k) {
+      loader.load("assets/" + k + ".glb", function (gltf) {
+        MODELS[k] = gltf.scene;
+        loaded++;
+        if (--pending === 0) { if (done) done(loaded); }
+      }, undefined, function () { if (--pending === 0) { if (done) done(loaded); } });
+    });
+  }
+
   function buildMesh(e) {
     var g;
-    if (e.kind === "unit") g = buildUnit(e);
+    if (e.kind === "building" && MODELS[e.type]) g = buildingFromModel(e);
+    else if (e.kind === "unit") g = buildUnit(e);
     else if (e.kind === "building") g = buildBuilding(e);
     else g = buildNode(e);
     g.userData.kind = e.kind;
@@ -528,6 +575,7 @@
 
   /* ---------- sync ---------- */
   var waterBuilt = false;
+  var modelsAsked = false;
   function buildWater() {
     if (!CF.waterPockets) return;
     var pockets = CF.waterPockets() || [];
@@ -548,8 +596,15 @@
     }
   }
 
+  CFV.models = function () { return MODELS; };
   CFV.syncMeshes = function () {
     if (!waterBuilt && CF.G) { buildWater(); waterBuilt = true; }
+    if (!modelsAsked && CF.G) {
+      modelsAsked = true;
+      loadModels(function (n) {
+        for (var mid in meshes) { scene.remove(meshes[mid]); delete meshes[mid]; }
+      });
+    }
     var G = CF.G;
     if (!G || !scene) return;
     var seen = {}, i, e, g;
