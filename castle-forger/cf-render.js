@@ -545,10 +545,12 @@
     return g;
   }
 
+  var EXTRA = ["an_sheep","an_cow","an_horse","an_pig","tr_oak","tr_pine","tr_birch",
+    "bs_bush","bs_flowerbush","gr_tall","fl_group","fe_fern"];
   function loadModels(done) {
     if (!window.GLTFLoader) { if (done) done(0); return; }
     var loader = new window.GLTFLoader();
-    var keys = Object.keys(CF.BUILDINGS || {});
+    var keys = Object.keys(CF.BUILDINGS || {}).concat(EXTRA);
     var pending = keys.length, loaded = 0;
     keys.forEach(function (k) {
       loader.load("assets/" + k + ".glb", function (gltf) {
@@ -557,6 +559,123 @@
         if (--pending === 0) { if (done) done(loaded); }
       }, undefined, function () { if (--pending === 0) { if (done) done(loaded); } });
     });
+  }
+
+  var natureGroup = null, animals = [];
+  function worldHalf() { return ((CF.GRID || 72) * TILEW) / 2; }
+
+  function placeModel(key, x, z, scale, rotY) {
+    var src = MODELS[key];
+    if (!src) return null;
+    var m = src.clone(true);
+    var bb = new T.Box3().setFromObject(m);
+    var sz = new T.Vector3(); bb.getSize(sz);
+    var k = scale / (Math.max(sz.x, sz.y, sz.z) || 1);
+    m.scale.setScalar(k);
+    bb.setFromObject(m);
+    m.position.set(x - (bb.min.x + bb.max.x) / 2, terrainH(x, z) - bb.min.y, z - (bb.min.z + bb.max.z) / 2);
+    m.rotation.y = rotY;
+    m.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return m;
+  }
+
+  function buildNature() {
+    if (natureGroup) return;
+    natureGroup = new T.Group();
+    scene.add(natureGroup);
+    var H = worldHalf() * 0.94;
+    var seed = 20261129;
+    function rnd() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+    var TREES = ["tr_oak", "tr_pine", "tr_birch"];
+    var i, x, z, m;
+    for (i = 0; i < 74; i++) {
+      x = (rnd() * 2 - 1) * H; z = (rnd() * 2 - 1) * H;
+      if (CF.waterAt && CF.waterAt(Math.round(x / TILEW), Math.round(z / TILEW))) continue;
+      m = placeModel(TREES[i % 3], x, z, 6 + rnd() * 4, rnd() * 6.28);
+      if (m) natureGroup.add(m);
+    }
+    for (i = 0; i < 58; i++) {
+      x = (rnd() * 2 - 1) * H; z = (rnd() * 2 - 1) * H;
+      if (CF.waterAt && CF.waterAt(Math.round(x / TILEW), Math.round(z / TILEW))) continue;
+      m = placeModel(rnd() > 0.5 ? "bs_bush" : "bs_flowerbush", x, z, 2.4 + rnd() * 1.6, rnd() * 6.28);
+      if (m) natureGroup.add(m);
+    }
+    for (i = 0; i < 46; i++) {
+      x = (rnd() * 2 - 1) * H; z = (rnd() * 2 - 1) * H;
+      m = placeModel(rnd() > 0.5 ? "fe_fern" : "gr_tall", x, z, 1.8 + rnd() * 1.2, rnd() * 6.28);
+      if (m) natureGroup.add(m);
+    }
+    /* dense wildflower drifts in purple, white and gold, like the reference */
+    var PETAL = [0x8e5ad6, 0xb07de8, 0xf2eef7, 0xe8c34a, 0xd96fa8];
+    var MAXF = 4200;
+    var fgeo = new T.ConeGeometry(0.22, 0.5, 5);
+    var fmat = new T.MeshStandardMaterial({ roughness: 0.85 });
+    var inst = new T.InstancedMesh(fgeo, fmat, MAXF);
+    var dummy = new T.Object3D(), col = new T.Color(), placed = 0;
+    for (i = 0; i < 620 && placed < MAXF; i++) {
+      var cx = (rnd() * 2 - 1) * H, cz = (rnd() * 2 - 1) * H;
+      var n = 5 + Math.floor(rnd() * 9);
+      for (var j = 0; j < n && placed < MAXF; j++) {
+        var fx = cx + (rnd() - 0.5) * 7, fz = cz + (rnd() - 0.5) * 7;
+        if (CF.waterAt && CF.waterAt(Math.round(fx / TILEW), Math.round(fz / TILEW))) continue;
+        dummy.position.set(fx, terrainH(fx, fz) + 0.24, fz);
+        dummy.rotation.set((rnd() - 0.5) * 0.4, rnd() * 6.28, 0);
+        dummy.scale.setScalar(0.8 + rnd() * 0.9);
+        dummy.updateMatrix();
+        inst.setMatrixAt(placed, dummy.matrix);
+        inst.setColorAt(placed, col.setHex(PETAL[Math.floor(rnd() * PETAL.length)]));
+        placed++;
+      }
+    }
+    inst.count = placed;
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    inst.castShadow = false;
+    natureGroup.add(inst);
+  }
+
+  function buildAnimals() {
+    if (animals.length) return;
+    var kinds = ["an_sheep", "an_sheep", "an_cow", "an_horse", "an_pig"];
+    for (var i = 0; i < 12; i++) {
+      var k = kinds[i % kinds.length];
+      var a = 6.28 * (i / 12), r = 14 + (i % 4) * 6;
+      var x = Math.cos(a) * r, z = Math.sin(a) * r;
+      var m = placeModel(k, x, z, k === "an_horse" || k === "an_cow" ? 2.6 : 1.7, a);
+      if (!m) continue;
+      scene.add(m);
+      animals.push({ mesh: m, tx: x, tz: z, speed: 0.9 + (i % 3) * 0.35, wait: i * 0.4 });
+    }
+    if (animals.length) {
+      var lastTs = 0;
+      var tickA = function (ts) {
+        var dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+        lastTs = ts;
+        updateAnimals(dt);
+        requestAnimationFrame(tickA);
+      };
+      requestAnimationFrame(tickA);
+    }
+  }
+
+  function updateAnimals(dt) {
+    for (var i = 0; i < animals.length; i++) {
+      var a = animals[i], m = a.mesh;
+      if (a.wait > 0) { a.wait -= dt; continue; }
+      var dx = a.tx - m.position.x, dz = a.tz - m.position.z;
+      var d = Math.sqrt(dx * dx + dz * dz);
+      if (d < 0.6) {
+        var ang = Math.random() * 6.28, rad = 8 + Math.random() * 16;
+        a.tx = Math.cos(ang) * rad; a.tz = Math.sin(ang) * rad;
+        a.wait = 0.5 + Math.random() * 3;
+        continue;
+      }
+      var sp = a.speed * dt;
+      m.position.x += (dx / d) * sp;
+      m.position.z += (dz / d) * sp;
+      m.position.y = terrainH(m.position.x, m.position.z);
+      m.rotation.y = Math.atan2(dx, dz);
+    }
   }
 
   function buildMesh(e) {
@@ -576,6 +695,7 @@
   /* ---------- sync ---------- */
   var waterBuilt = false;
   var modelsAsked = false;
+  var lastAnimT = 0;
   function buildWater() {
     if (!CF.waterPockets) return;
     var pockets = CF.waterPockets() || [];
@@ -597,12 +717,19 @@
   }
 
   CFV.models = function () { return MODELS; };
+  CFV.animals = function () { return animals; };
+  CFV.nature = function () { return natureGroup; };
   CFV.syncMeshes = function () {
+    var nowMs = (window.performance && performance.now) ? performance.now() : Date.now();
+    if (lastAnimT) updateAnimals(Math.min(0.05, (nowMs - lastAnimT) / 1000));
+    lastAnimT = nowMs;
     if (!waterBuilt && CF.G) { buildWater(); waterBuilt = true; }
     if (!modelsAsked && CF.G) {
       modelsAsked = true;
       loadModels(function (n) {
         for (var mid in meshes) { scene.remove(meshes[mid]); delete meshes[mid]; }
+        buildNature();
+        buildAnimals();
       });
     }
     var G = CF.G;
