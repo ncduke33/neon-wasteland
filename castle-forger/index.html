@@ -211,7 +211,7 @@ const boot = async () => {
     console.warn("module three unavailable, falling back", e);
     await chain("https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js");
   }
-  for (const f of ["cf-core.js?v=7", "cf-render.js?v=7", "cf-ui.js?v=7"]) {
+  for (const f of ["cf-core.js?v=8", "cf-render.js?v=8", "cf-ui.js?v=8"]) {
     await chain(f);
   }
 };
