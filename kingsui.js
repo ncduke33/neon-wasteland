@@ -18,6 +18,31 @@
     if (A && A.G) { try { return A.G() || {}; } catch (e) {} }
     try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; }
   }
+  function clock(sec) {
+    sec = Math.max(0, Math.round(sec));
+    if (sec < 60) return sec + "s";
+    var m = Math.floor(sec / 60), h = Math.floor(m / 60);
+    if (h > 0) return h + "h " + ("0" + (m % 60)).slice(-2) + "m";
+    return m + "m " + ("0" + (sec % 60)).slice(-2) + "s";
+  }
+  /* keep every visible countdown ticking once a second */
+  setInterval(function () {
+    var nodes = document.querySelectorAll("[data-tm]");
+    if (!nodes.length) return;
+    var A = api();
+    if (!A || !A.timers) return;
+    var ts = A.timers(), now = Date.now();
+    for (var i = 0; i < nodes.length; i++) {
+      var id = nodes[i].getAttribute("data-tm");
+      var t = ts[id];
+      if (!t) { nodes[i].textContent = "READY"; continue; }
+      var left = Math.max(0, Math.ceil((t.end - now) / 1000));
+      nodes[i].textContent = clock(left);
+      var bar = document.querySelector('[data-tb="' + id + '"]');
+      if (bar) bar.style.width = Math.round((1 - left / t.dur) * 100) + "%";
+    }
+  }, 1000);
+
   function money(n) {
     n = Math.round(n || 0);
     if (n >= 1000000) return (n / 1000000).toFixed(2) + "M";
@@ -258,12 +283,28 @@
           '<div class="kx-row"><span class="nm">Level</span><div class="kx-bar g"><i style="width:' +
           Math.round(lv / b.max_level * 100) + '%"></i></div><span class="vl">' + lv + '/' + b.max_level + '</span></div>' +
           '<div class="kx-row"><span class="nm">Effect</span><span class="vl" style="color:#9fd4ff">' + esc(b.effect || "") + '</span></div>';
-        var btn = node("button", "kx-act" + (max ? " off" : ""), max ? "MAXED" : "UPGRADE \u00B7 " + money(cost) + " CR");
-        btn.onclick = function () {
-          var r = A.upgrade(b.building_id);
-          toast(r.msg);
-          if (r.ok) { refresh(); rerender(); }
-        };
+        var tm = A.timer ? A.timer(b.building_id) : null;
+        var btn;
+        if (tm) {
+          var left = Math.max(0, Math.ceil((tm.end - Date.now()) / 1000));
+          card.innerHTML += '<div class="kx-row"><span class="nm">Upgrading</span>' +
+            '<div class="kx-bar g"><i data-tb="' + b.building_id + '" style="width:' +
+            Math.round((1 - left / tm.dur) * 100) + '%"></i></div>' +
+            '<span class="vl" data-tm="' + b.building_id + '">' + clock(left) + '</span></div>';
+          btn = node("button", "kx-act", "RUSH \u00B7 " + money(Math.max(10, Math.ceil(left * 2))) + " CR");
+          btn.onclick = function () {
+            var r = A.rush(b.building_id);
+            toast(r.msg);
+            refresh(); rerender();
+          };
+        } else {
+          btn = node("button", "kx-act" + (max ? " off" : ""), max ? "MAXED" : "UPGRADE \u00B7 " + money(cost) + " CR");
+          btn.onclick = function () {
+            var r = A.upgrade(b.building_id);
+            toast(r.msg);
+            if (r.ok) { refresh(); rerender(); }
+          };
+        }
         card.appendChild(btn);
         body.appendChild(card);
       });
