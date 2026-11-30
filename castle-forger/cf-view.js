@@ -29,6 +29,24 @@
   }
 
   /* ===================== THREE SETUP ===================== */
+  var fogCanvas = null, fogTex = null, fogAcc = 0;
+
+  function updateFogTexture() {
+    if (!fogCanvas || !CF.fogAt) return;
+    var ctx = fogCanvas.getContext("2d");
+    var n = fogCanvas.width, cell = n / CF.GRID;
+    ctx.clearRect(0, 0, n, n);
+    for (var ty = 0; ty < CF.GRID; ty++) {
+      for (var tx = 0; tx < CF.GRID; tx++) {
+        var f = CF.fogAt(tx, ty);
+        if (f === 2) continue;
+        ctx.fillStyle = f === 1 ? "rgba(4,7,12,0.55)" : "rgba(4,7,12,0.93)";
+        ctx.fillRect(tx * cell, ty * cell, cell + 0.6, cell + 0.6);
+      }
+    }
+    fogTex.needsUpdate = true;
+  }
+
   function initGL() {
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -56,6 +74,17 @@
     ground = new THREE.Mesh(gGeo, gMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(gsize / 2, 0, gsize / 2);
+
+    fogCanvas = document.createElement("canvas");
+    fogCanvas.width = CF.GRID * 2; fogCanvas.height = CF.GRID * 2;
+    fogTex = new THREE.CanvasTexture(fogCanvas);
+    fogTex.magFilter = THREE.LinearFilter;
+    fogTex.minFilter = THREE.LinearFilter;
+    var fogMesh = new THREE.Mesh(new THREE.PlaneGeometry(gsize, gsize),
+      new THREE.MeshBasicMaterial({ map: fogTex, transparent: true, depthWrite: false }));
+    fogMesh.rotation.x = -Math.PI / 2;
+    fogMesh.position.set(gsize / 2, 0.45, gsize / 2);
+    scene.add(fogMesh);
     ground.userData.ground = true;
     scene.add(ground);
 
@@ -200,10 +229,9 @@
       var e = G.ents[i];
       seen[e.id] = 1;
       if (!meshes[e.id]) buildMesh(e);
-      else {
-        var g = meshes[e.id];
-        g.position.x = e.x; g.position.z = e.y;
-      }
+      var gm = meshes[e.id];
+      gm.position.x = e.x; gm.position.z = e.y;
+      if (e.team === 1 && CF.isVisible) gm.visible = CF.isVisible(e.x, e.y);
     }
     for (var id in meshes) {
       if (!seen[id]) { scene.remove(meshes[id]); delete meshes[id]; }
@@ -639,8 +667,36 @@
         card.appendChild(btn);
         body.appendChild(card);
       });
+      techCards(body);
     });
   };
+
+  function techCards(body) {
+    if (!CF.TECHS) return;
+    var head = document.createElement("div");
+    head.className = "panelHead";
+    head.textContent = "UPGRADES";
+    body.appendChild(head);
+    Object.keys(CF.TECHS).forEach(function (id) {
+      var t = CF.TECHS[id];
+      var done = CF.hasTech(id);
+      var card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = "<h5>" + esc(t.name) + "<small>" + (done ? "RESEARCHED" : "") + "</small></h5>" +
+        "<p>" + esc(t.effect) + "</p>" + costHtml(t.cost);
+      var btn = document.createElement("button");
+      btn.textContent = done ? "DONE" : "RESEARCH";
+      btn.disabled = done;
+      btn.onclick = function () {
+        var r = CF.research(id);
+        toast(r.msg, r.ok ? "good" : "bad");
+        PANELS.tech();
+        refreshTop();
+      };
+      card.appendChild(btn);
+      body.appendChild(card);
+    });
+  }
 
   PANELS.map = function () {
     openPanel("map", "MAP \u00B7 OBJECTIVES", function (body) {
@@ -746,6 +802,8 @@
       syncMeshes();
       refreshTop();
       drawMinimap();
+      fogAcc += dt;
+      if (fogAcc > 0.25) { fogAcc = 0; updateFogTexture(); }
       if (CF.G.over) endGame(CF.G.over);
     }
     updateCamera();
