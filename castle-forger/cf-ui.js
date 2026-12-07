@@ -313,16 +313,24 @@
     if (document.getElementById("ctrl")) return;
     var st = document.createElement("style");
     st.textContent =
-      "#ctrl{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:29;display:flex;" +
-      "flex-direction:column;gap:6px;align-items:flex-end}" +
-      "#ctrl .grp{display:flex;gap:5px}" +
-      "#ctrl button{width:42px;height:42px;border-radius:10px;border:1px solid #7a5f34;" +
-      "background:linear-gradient(#3a2f18,#241c10);color:#e8cf8a;font:800 12px/1 ui-monospace,monospace;" +
-      "cursor:pointer;box-shadow:0 2px 0 #1a1409,0 0 0 1px rgba(0,0,0,.4)}" +
-      "#ctrl button:active{transform:translateY(1px);box-shadow:0 1px 0 #1a1409}" +
-      "#ctrl button.wide{width:auto;padding:0 9px}" +
-      "#ctrl .cam{display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px);gap:4px}" +
+      /* controls rebuilt: bigger targets, grouped by job, kept off the middle of the map */
+      "#ctrl{position:fixed;right:10px;bottom:112px;z-index:29;display:flex;" +
+      "flex-direction:column;gap:9px;align-items:flex-end}" +
+      "#ctrl .grp{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;max-width:236px}" +
+      "#ctrl .lbl{font:800 9px/1 ui-monospace,monospace;color:#cbb887;letter-spacing:1.4px;" +
+      "opacity:.85;margin-bottom:-4px}" +
+      "#ctrl button{width:54px;height:54px;border-radius:14px;border:1px solid #8a6a3c;" +
+      "background:linear-gradient(#4a3c20,#2a2012);color:#ffe9a8;font:800 12px/1 ui-monospace,monospace;" +
+      "cursor:pointer;display:flex;align-items:center;justify-content:center;letter-spacing:.6px;" +
+      "box-shadow:0 3px 0 #1a1409,0 0 0 1px rgba(0,0,0,.45);touch-action:manipulation;" +
+      "-webkit-tap-highlight-color:transparent}" +
+      "#ctrl button:active{transform:translateY(2px);box-shadow:0 1px 0 #1a1409}" +
+      "#ctrl button.wide{width:auto;padding:0 15px}" +
+      "#ctrl .cam{display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(3,54px);gap:6px}" +
       "#ctrl .cam b{visibility:hidden}" +
+      "@media(max-width:430px){#ctrl{bottom:104px}" +
+      "#ctrl button{width:48px;height:48px;font-size:11px}" +
+      "#ctrl .cam{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px)}}" +
       ".cost{font:800 10px/1 ui-monospace,monospace;color:#cbb887}" +
       ".cost i{margin-right:2px}";
     document.head.appendChild(st);
