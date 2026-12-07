@@ -49,19 +49,19 @@
     var c = document.createElement("canvas");
     c.width = c.height = 512;
     var g = c.getContext("2d");
-    g.fillStyle = "#4d7a33"; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = "#5a9c3c"; g.fillRect(0, 0, 512, 512);
     var i, x, y, v, r;
     for (i = 0; i < 5200; i++) {
       x = Math.random() * 512; y = Math.random() * 512; v = Math.random();
-      g.fillStyle = v > 0.80 ? "rgba(154,166,88,0.26)"
-        : v > 0.62 ? "rgba(122,146,72,0.24)"
-        : v > 0.34 ? "rgba(58,96,44,0.30)"
-        : "rgba(124,100,60,0.20)";
+      g.fillStyle = v > 0.80 ? "rgba(140,204,104,0.26)"
+        : v > 0.62 ? "rgba(96,164,70,0.24)"
+        : v > 0.34 ? "rgba(56,116,44,0.30)"
+        : "rgba(92,142,66,0.18)";
       r = 1 + Math.random() * 3.2;
       g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
     }
-    g.strokeStyle = "rgba(126,168,96,0.22)"; g.lineWidth = 1;
-    for (i = 0; i < 2200; i++) {
+    g.strokeStyle = "rgba(156,214,116,0.26)"; g.lineWidth = 1;
+    for (i = 0; i < 3200; i++) {
       x = Math.random() * 512; y = Math.random() * 512;
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() * 3 - 1.5), y - 2 - Math.random() * 3); g.stroke();
     }
@@ -92,13 +92,13 @@
 
     scene = new T.Scene();
     scene.background = new T.Color(0xa9c3d6);
-    scene.fog = new T.Fog(0xbcc9a6, W * 0.80, W * 1.9);
+    scene.fog = new T.Fog(0xb9d29b, W * 0.80, W * 1.9);
 
     camera = new T.PerspectiveCamera(46, (stage.clientWidth || 360) / (stage.clientHeight || 640), 0.5, 2400);
 
-    scene.add(new T.HemisphereLight(0xfff2d6, 0x6a5a38, 0.70));
-    scene.add(new T.AmbientLight(0xbfae8a, 0.22));
-    sun = new T.DirectionalLight(0xffe9bd, 1.15);
+    scene.add(new T.HemisphereLight(0xfff2d6, 0x4e7233, 0.70));
+    scene.add(new T.AmbientLight(0xc6c39a, 0.22));
+    sun = new T.DirectionalLight(0xffe9bd, 1.22);
     sun.position.set(-W * 0.42, W * 0.72, W * 0.30);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -125,7 +125,7 @@
       pos.setY(i, h);
       var tint = 0.82 + 0.18 * (Math.sin(px * 0.05) * 0.5 + 0.5) * (Math.cos(pz * 0.06) * 0.5 + 0.5);
       var warm = 0.5 + 0.5 * Math.sin(px * 0.021 + 2.1) * Math.cos(pz * 0.017);
-      base.setRGB((0.36 + 0.07 * warm) * tint, (0.50 - 0.03 * warm) * tint, (0.22 + 0.03 * warm) * tint);
+      base.setRGB((0.26 + 0.05 * warm) * tint, (0.58 - 0.02 * warm) * tint, (0.20 + 0.02 * warm) * tint);
       colors.push(base.r, base.g, base.b);
     }
     geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
@@ -560,7 +560,7 @@
   var EXTRA = ["an_sheep","an_cow","an_horse","an_pig","tr_oak","tr_pine","tr_birch",
     "bs_bush","bs_flowerbush","gr_tall","fl_group","fe_fern"];
   function loadModels(done) {
-    if (!window.GLTFLoader) { stamp("BUILD 9 · NO MODEL LOADER"); if (done) done(0); return; }
+    if (!window.GLTFLoader) { stamp("BUILD 10 · NO MODEL LOADER"); if (done) done(0); return; }
     var loader = new window.GLTFLoader();
     var keys = Object.keys(CF.BUILDINGS || {}).concat(EXTRA);
     var pending = keys.length, loaded = 0;
@@ -568,10 +568,10 @@
       loader.load("assets/" + k + ".glb", function (gltf) {
         MODELS[k] = gltf.scene;
         loaded++;
-        stamp("BUILD 9 · MODELS " + loaded + "/" + keys.length);
+        stamp("BUILD 10 · MODELS " + loaded + "/" + keys.length);
         if (--pending === 0) { if (done) done(loaded); }
       }, undefined, function () {
-        stamp("BUILD 9 · MODELS " + loaded + "/" + keys.length + " (some failed)");
+        stamp("BUILD 10 · MODELS " + loaded + "/" + keys.length + " (some failed)");
         if (--pending === 0) { if (done) done(loaded); }
       });
     });
@@ -622,7 +622,7 @@
       if (m) natureGroup.add(m);
     }
     /* dense wildflower drifts in purple, white and gold, like the reference */
-    var PETAL = [0x8e5ad6, 0xb07de8, 0xf2eef7, 0xe8c34a, 0xd96fa8];
+    var PETAL = [0x8e5ad6, 0x8e5ad6, 0x9d6ae0, 0xb07de8, 0xb07de8, 0xf2eef7, 0xe8c34a, 0xd96fa8];
     var MAXF = 4200;
     var fgeo = new T.ConeGeometry(0.22, 0.5, 5);
     var fmat = new T.MeshStandardMaterial({ roughness: 0.85 });
@@ -631,6 +631,7 @@
     for (i = 0; i < 620 && placed < MAXF; i++) {
       var cx = (rnd() * 2 - 1) * H, cz = (rnd() * 2 - 1) * H;
       var n = 5 + Math.floor(rnd() * 9);
+      var driftCol = PETAL[Math.floor(rnd() * PETAL.length)];
       for (var j = 0; j < n && placed < MAXF; j++) {
         var fx = cx + (rnd() - 0.5) * 7, fz = cz + (rnd() - 0.5) * 7;
         if (CF.waterAt && CF.waterAt(Math.round(fx / TILEW), Math.round(fz / TILEW))) continue;
@@ -639,7 +640,7 @@
         dummy.scale.setScalar(0.8 + rnd() * 0.9);
         dummy.updateMatrix();
         inst.setMatrixAt(placed, dummy.matrix);
-        inst.setColorAt(placed, col.setHex(PETAL[Math.floor(rnd() * PETAL.length)]));
+        inst.setColorAt(placed, col.setHex(driftCol));
         placed++;
       }
     }
@@ -746,7 +747,7 @@
         for (var mid in meshes) { scene.remove(meshes[mid]); delete meshes[mid]; }
         buildNature();
         buildAnimals();
-        stamp("BUILD 9 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
+        stamp("BUILD 10 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
               " · ANIMALS " + animals.length);
       });
     }
