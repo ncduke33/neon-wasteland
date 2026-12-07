@@ -169,6 +169,13 @@
 
   PANELS.army = function (body) {
     var G = CF.G;
+    var selAll = node("button", "act", "SELECT ALL SOLDIERS");
+    selAll.onclick = function () {
+      var n = selectAllArmy();
+      toast(n ? n + " soldiers selected" : "No soldiers yet");
+      closePanel();
+    };
+    body.appendChild(selAll);
     var builders = [];
     for (var i = 0; i < G.ents.length; i++) {
       var e = G.ents[i];
@@ -319,6 +326,12 @@
     }
     CF.select(ids); if (CFUI.onSelectChange) CFUI.onSelectChange(); return ids.length;
   }
+  function syncDiscs() {
+    var ds = document.querySelectorAll('#ctrl .disc[data-panel]');
+    for (var i = 0; i < ds.length; i++) {
+      ds[i].classList.toggle("on", ds[i].getAttribute("data-panel") === panelKind);
+    }
+  }
   function homeFocus() {
     var G = CF.G; if (!G) return;
     for (var i = 0; i < G.ents.length; i++) {
@@ -335,20 +348,20 @@
       var st = document.createElement("style");
       st.id = "ctrlcss";
       st.textContent =
-        "#ctrl{position:fixed;right:8px;top:92px;z-index:29;display:flex;flex-direction:column;gap:12px;align-items:center}" +
-        "#ctrl .disc{width:54px;height:54px;border-radius:50%;border:2px solid #c9a24a;position:relative;" +
+        "#ctrl{position:fixed;right:8px;top:70px;z-index:29;display:flex;flex-direction:column;gap:7px;align-items:center}" +
+        "#ctrl .disc{width:48px;height:48px;border-radius:50%;border:2px solid #c9a24a;position:relative;" +
         "background:radial-gradient(circle at 35% 30%,#4a6a8c,#1e3350 72%);color:#ffe9a8;cursor:pointer;" +
         "display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;" +
         "box-shadow:0 3px 0 #0c1626,0 0 0 2px rgba(0,0,0,.45),inset 0 2px 3px rgba(255,255,255,.22);" +
         "touch-action:manipulation;-webkit-tap-highlight-color:transparent}" +
         "#ctrl .disc:active{transform:translateY(2px);box-shadow:0 1px 0 #0c1626,0 0 0 2px rgba(0,0,0,.45)}" +
-        "#ctrl .disc svg{width:26px;height:26px;fill:#ffe9a8}" +
-        "#ctrl .disc small{font:800 8px/1 ui-monospace,monospace;letter-spacing:.6px;margin-top:2px;color:#ffe9a8}" +
+        "#ctrl .disc svg{width:22px;height:22px;fill:#ffe9a8}" +
+        "#ctrl .disc small{font:800 7px/1 ui-monospace,monospace;letter-spacing:.4px;margin-top:1px;color:#ffe9a8}" +
         "#ctrl .disc.on{border-color:#8dffb0;background:radial-gradient(circle at 35% 30%,#5f8a5f,#24432b 72%)}" +
         "#ctrl .tag{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;" +
         "background:#d94a3d;color:#fff;font:800 10px/20px ui-monospace,monospace;text-align:center;padding:0 4px;" +
         "border:2px solid #1a1409;display:none}" +
-        "#campop{position:fixed;right:70px;top:92px;z-index:30;display:none;padding:10px;border-radius:16px;" +
+        "#campop{position:fixed;right:64px;top:70px;z-index:30;display:none;padding:10px;border-radius:16px;" +
         "background:rgba(14,22,36,.94);border:2px solid #c9a24a;box-shadow:0 6px 18px rgba(0,0,0,.55)}" +
         "#campop.on{display:block}" +
         "#campop .pad{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:6px}" +
@@ -387,11 +400,35 @@
       var t = document.createElement("span"); t.className = "tag"; b.appendChild(t); return t;
     }
 
-    var bArmy = disc("army", "ARMY", "Select every soldier", function () {
-      var n = selectAllArmy();
-      CFUI.toast(n ? n + " soldiers selected" : "No soldiers yet");
+    /* the five menus that used to be a ribbon along the bottom, now discs on the rail */
+    var PANEL_ICONS = {
+      build: '<path d="M10.2 1.6l2.2 2.2-2 2-2.2-2.2z"/><path d="M8.6 5.2l2.2 2.2-6.4 6.4-2.2-2.2z"/>',
+      army:  '<path d="M7 2h2v7.2l3.2 3.2-1.4 1.4L8 10.6l-2.8 2.8-1.4-1.4L7 9.2z"/><path d="M2.4 13.4l2.4-2.4M13.6 13.4l-2.4-2.4"/>',
+      tech:  '<path d="M8 1.2l1.9 4.3 4.6.5-3.5 3.1 1 4.6L8 11.4l-4 2.3 1-4.6L1.5 6l4.6-.5z"/>',
+      map:   '<path d="M1.4 3.4l4.2-1.6 4.8 1.8 4.2-1.6v11.4l-4.2 1.6-4.8-1.8-4.2 1.6z"/><path d="M5.6 1.8v11.4M10.4 3.6v11.4"/>',
+      menu:  '<circle cx="8" cy="8" r="2.4"/><path d="M8 1.2v2M8 12.8v2M1.2 8h2M12.8 8h2M3.2 3.2l1.4 1.4M11.4 11.4l1.4 1.4M12.8 3.2l-1.4 1.4M4.6 11.4l-1.4 1.4"/>'
+    };
+    var tArmyDisc = null;
+    var PANEL_LIST = [
+      ["build", "BUILD", "Build and place buildings"],
+      ["army", "ARMY", "Train soldiers"],
+      ["tech", "TECH", "Research upgrades"],
+      ["map", "MAP", "Map, zoom and objective"],
+      ["menu", "MENU", "Civilization, help and version"]
+    ];
+    PANEL_LIST.forEach(function (p) {
+      var b = document.createElement("button");
+      b.className = "disc"; b.dataset.panel = p[0]; b.title = p[2];
+      b.innerHTML = sv16(PANEL_ICONS[p[0]]) + "<small>" + p[1] + "</small>";
+      b.onclick = function (ev) {
+        ev.preventDefault();
+        if (panelKind === p[0]) { closePanel(); return; }
+        openPanel(p[0]);
+      };
+      box.appendChild(b);
+      if (p[0] === "army") { tArmyDisc = tag(b); }
     });
-    var tArmy = tag(bArmy);
+
     var bIdle = disc("idle", "IDLE", "Select idle villagers", function () {
       var n = selectIdleVillagers();
       CFUI.toast(n ? n + " idle villagers selected" : "No idle villagers");
@@ -443,7 +480,10 @@
           else soldiers++;
         }
       }
-      tArmy.textContent = soldiers; tArmy.style.display = soldiers ? "block" : "none";
+      if (tArmyDisc) {
+        tArmyDisc.textContent = soldiers;
+        tArmyDisc.style.display = soldiers ? "block" : "none";
+      }
       tIdle.textContent = idle;     tIdle.style.display = idle ? "block" : "none";
     }
     counts();
@@ -455,6 +495,7 @@
 
   function openPanel(kind) {
     panelKind = kind;
+    syncDiscs();
     el("ptitle").textContent = kind.toUpperCase();
     var body = el("pbody");
     body.innerHTML = "";
@@ -464,6 +505,7 @@
   CFUI.closePanel = function () { closePanel(); };
   function closePanel() {
     panelKind = null;
+    syncDiscs();
     el("panel").classList.remove("on");
   }
 
@@ -606,7 +648,8 @@
   el("bannerBtn").onclick = function () { buildControls(); labelResources(); CFUI.start(); };
     el("pclose").onclick = function () { closePanel(); };
 
-    var dockBtns = el("dock").querySelectorAll("[data-k]");
+    var dockEl = el("dock");
+    var dockBtns = dockEl ? dockEl.querySelectorAll("[data-k]") : [];
     for (var i = 0; i < dockBtns.length; i++) {
       (function (btn) {
         btn.onclick = function () {
