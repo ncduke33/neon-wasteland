@@ -292,9 +292,14 @@
   /* ---------- on screen controls ---------- */
   function panStep(dx, dz) {
     if (!CFV.groundAt) return;
-    var c = CFV.groundAt(0.5, 0.5);
-    if (!c) return;
-    CFV.focus(c.x + dx, c.z + dz);
+    /* groundAt wants real pixel coordinates and returns {x, y} (y is the world Z axis).
+       Using the true centre of the stage and the right field name stops the NaN camera. */
+    var stage = document.getElementById("stage");
+    var r = stage ? stage.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    var c = CFV.groundAt(r.left + r.width / 2, r.top + r.height / 2);
+    if (!c || !isFinite(c.x) || !isFinite(c.y)) return;
+    var W = CF.WORLD || 288;
+    CFV.focus(Math.max(0, Math.min(W, c.x + dx)), Math.max(0, Math.min(W, c.y + dz)));
   }
   function selectAllArmy() {
     var G = CF.G; if (!G) return 0;
@@ -314,90 +319,136 @@
     }
     CF.select(ids); if (CFUI.onSelectChange) CFUI.onSelectChange(); return ids.length;
   }
+  function homeFocus() {
+    var G = CF.G; if (!G) return;
+    for (var i = 0; i < G.ents.length; i++) {
+      var e = G.ents[i];
+      if (e.team === 0 && e.kind === "building" && e.type === "towncenter") { CFV.focus(e.x, e.y); return; }
+    }
+  }
+  /* Right-edge rail of circular discs, modelled on the Million Lords reference.
+     One job per disc. Camera and zoom live in a pop-out so nothing sits on the map until asked for. */
   function buildControls() {
-    if (document.getElementById("ctrl")) return;
-    var st = document.createElement("style");
-    st.textContent =
-      /* compact controls: tucked above the dock, see-through, and collapsible
-         so they never sit on top of the battlefield */
-      "#ctrl{position:fixed;right:8px;bottom:76px;z-index:29;display:flex;" +
-      "flex-direction:column;gap:6px;align-items:flex-end;opacity:.95}" +
-      "#ctrl .grp{display:flex;gap:6px;justify-content:flex-end}" +
-      "#ctrl button{width:44px;height:44px;border-radius:11px;border:1px solid #8a6a3c;" +
-      "background:rgba(38,30,16,.88);color:#ffe9a8;font:800 10px/1 ui-monospace,monospace;" +
-      "cursor:pointer;display:flex;align-items:center;justify-content:center;letter-spacing:.5px;" +
-      "box-shadow:0 2px 0 rgba(0,0,0,.5);touch-action:manipulation;backdrop-filter:blur(4px);" +
-      "-webkit-tap-highlight-color:transparent}" +
-      "#ctrl button:active{transform:translateY(1px);box-shadow:none}" +
-      "#ctrl .cam{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:4px}" +
-      "#ctrl .cam b{visibility:hidden}" +
-      "#ctrltog{width:46px;height:26px;border-radius:9px;font-size:12px;align-self:flex-end}" +
-      "#ctrl.mini .grp,#ctrl.mini .cam{display:none}" +
-      ".cost{font:800 10px/1 ui-monospace,monospace;color:#cbb887}" +
-      ".cost i{margin-right:2px}";
-    document.head.appendChild(st);
+    var old = document.getElementById("ctrl");
+    if (old) old.parentNode.removeChild(old);
+    if (!document.getElementById("ctrlcss")) {
+      var st = document.createElement("style");
+      st.id = "ctrlcss";
+      st.textContent =
+        "#ctrl{position:fixed;right:8px;top:92px;z-index:29;display:flex;flex-direction:column;gap:12px;align-items:center}" +
+        "#ctrl .disc{width:54px;height:54px;border-radius:50%;border:2px solid #c9a24a;position:relative;" +
+        "background:radial-gradient(circle at 35% 30%,#4a6a8c,#1e3350 72%);color:#ffe9a8;cursor:pointer;" +
+        "display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;" +
+        "box-shadow:0 3px 0 #0c1626,0 0 0 2px rgba(0,0,0,.45),inset 0 2px 3px rgba(255,255,255,.22);" +
+        "touch-action:manipulation;-webkit-tap-highlight-color:transparent}" +
+        "#ctrl .disc:active{transform:translateY(2px);box-shadow:0 1px 0 #0c1626,0 0 0 2px rgba(0,0,0,.45)}" +
+        "#ctrl .disc svg{width:26px;height:26px;fill:#ffe9a8}" +
+        "#ctrl .disc small{font:800 8px/1 ui-monospace,monospace;letter-spacing:.6px;margin-top:2px;color:#ffe9a8}" +
+        "#ctrl .disc.on{border-color:#8dffb0;background:radial-gradient(circle at 35% 30%,#5f8a5f,#24432b 72%)}" +
+        "#ctrl .tag{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;" +
+        "background:#d94a3d;color:#fff;font:800 10px/20px ui-monospace,monospace;text-align:center;padding:0 4px;" +
+        "border:2px solid #1a1409;display:none}" +
+        "#campop{position:fixed;right:70px;top:92px;z-index:30;display:none;padding:10px;border-radius:16px;" +
+        "background:rgba(14,22,36,.94);border:2px solid #c9a24a;box-shadow:0 6px 18px rgba(0,0,0,.55)}" +
+        "#campop.on{display:block}" +
+        "#campop .pad{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:6px}" +
+        "#campop .pad b{visibility:hidden}" +
+        "#campop .row{display:flex;gap:6px;margin-top:8px;justify-content:center}" +
+        "#campop button{width:46px;height:46px;border-radius:50%;border:2px solid #c9a24a;color:#ffe9a8;" +
+        "background:radial-gradient(circle at 35% 30%,#4a6a8c,#1e3350 72%);font:800 15px/1 ui-monospace,monospace;" +
+        "cursor:pointer;touch-action:manipulation}" +
+        "#campop button:active{transform:translateY(1px)}" +
+        ".cost{font:800 10px/1 ui-monospace,monospace;color:#cbb887}" +
+        ".cost i{margin-right:2px}";
+      document.head.appendChild(st);
+    }
 
     var box = document.createElement("div");
     box.id = "ctrl";
 
-    function mk(label, title, fn, cls) {
+    var I = {
+      army:  '<path d="M7 3h2v8l3 3v2H4v-2l3-3z" /><path d="M2 14l3-3M14 14l-3-3" stroke="#ffe9a8" stroke-width="1.2" fill="none"/>',
+      idle:  '<circle cx="8" cy="5" r="2.6"/><path d="M3 15c0-3.4 2.2-5.4 5-5.4s5 2 5 5.4z"/>',
+      stop:  '<rect x="3.5" y="3.5" width="9" height="9" rx="1.6"/>',
+      home:  '<path d="M1.6 8L8 2.4 14.4 8h-2v5.6H9.6V10H6.4v3.6H3.6V8z"/>',
+      cam:   '<path d="M8 1.6l2.4 3H9v3h3V5.6l3 2.4-3 2.4V9H9v3h1.4L8 15l-2.4-3H7V9H4v1.4L1 8l3-2.4V7h3V4.6H5.6z"/>'
+    };
+    function sv16(inner) { return '<svg viewBox="0 0 16 16">' + inner + '</svg>'; }
+
+    function disc(key, label, title, fn) {
       var b = document.createElement("button");
-      b.textContent = label; b.title = title || label;
-      if (cls) b.className = cls;
+      b.className = "disc"; b.dataset.k = key; b.title = title;
+      b.innerHTML = sv16(I[key]) + "<small>" + label + "</small>";
+      b.onclick = function (ev) { ev.preventDefault(); fn(b); };
+      box.appendChild(b);
+      return b;
+    }
+    function tag(b) {
+      var t = document.createElement("span"); t.className = "tag"; b.appendChild(t); return t;
+    }
+
+    var bArmy = disc("army", "ARMY", "Select every soldier", function () {
+      var n = selectAllArmy();
+      CFUI.toast(n ? n + " soldiers selected" : "No soldiers yet");
+    });
+    var tArmy = tag(bArmy);
+    var bIdle = disc("idle", "IDLE", "Select idle villagers", function () {
+      var n = selectIdleVillagers();
+      CFUI.toast(n ? n + " idle villagers selected" : "No idle villagers");
+    });
+    var tIdle = tag(bIdle);
+    disc("stop", "STOP", "Stop the selected units", function () {
+      if (CF.command) CF.command({ kind: "stop" });
+      CFUI.toast("Halted");
+    });
+    disc("home", "HOME", "Jump to your Town Center", homeFocus);
+
+    var pop = document.createElement("div"); pop.id = "campop";
+    var pad = document.createElement("div"); pad.className = "pad";
+    function pb(label, title, fn) {
+      var b = document.createElement("button"); b.textContent = label; b.title = title;
       b.onclick = function (ev) { ev.preventDefault(); fn(); };
       return b;
     }
+    function gap() { return document.createElement("b"); }
+    pad.appendChild(gap());
+    pad.appendChild(pb("\u25B2", "Pan up", function () { panStep(0, -26); }));
+    pad.appendChild(gap());
+    pad.appendChild(pb("\u25C0", "Pan left", function () { panStep(-26, 0); }));
+    pad.appendChild(pb("\u2295", "Re-centre", homeFocus));
+    pad.appendChild(pb("\u25B6", "Pan right", function () { panStep(26, 0); }));
+    pad.appendChild(gap());
+    pad.appendChild(pb("\u25BC", "Pan down", function () { panStep(0, 26); }));
+    pad.appendChild(gap());
+    pop.appendChild(pad);
+    var row = document.createElement("div"); row.className = "row";
+    row.appendChild(pb("\u2212", "Zoom out", function () { CFV.zoomBy(1.18); }));
+    row.appendChild(pb("+", "Zoom in", function () { CFV.zoomBy(0.85); }));
+    pop.appendChild(row);
+    document.body.appendChild(pop);
 
-    /* start collapsed so the battlefield is never covered; one tap opens the pad */
-    box.className = "mini";
-    var tog = document.createElement("button");
-    tog.id = "ctrltog"; tog.textContent = "\u25B4";
-    tog.title = "Hide or show the map controls";
-    tog.onclick = function (ev) {
-      ev.preventDefault();
-      box.classList.toggle("mini");
-      tog.textContent = box.classList.contains("mini") ? "\u25B4" : "\u25BE";
-    };
-    box.appendChild(tog);
+    var bCam = disc("cam", "VIEW", "Camera and zoom", function (b) {
+      var on = pop.classList.toggle("on");
+      b.classList.toggle("on", on);
+    });
 
-    var g1 = document.createElement("div"); g1.className = "grp";
-    g1.appendChild(mk("ALL", "Select all soldiers", selectAllArmy));
-    g1.appendChild(mk("IDLE", "Select idle villagers", selectIdleVillagers));
-    g1.appendChild(mk("STOP", "Stop the selected units", function () {
-      if (CF.command) CF.command({ kind: "stop" });
-      CFUI.toast("Halted");
-    }));
-    g1.appendChild(mk("HOME", "Jump to your Town Center", function () {
-      var G = CF.G; if (!G) return;
-      for (var i = 0; i < G.ents.length; i++) {
-        var e = G.ents[i];
-        if (e.team === 0 && e.kind === "building" && e.type === "towncenter") { CFV.focus(e.x, e.y); return; }
+    /* live counts on the discs so you can see what each one will do */
+    function counts() {
+      var G = CF.G, soldiers = 0, idle = 0;
+      if (G) {
+        for (var i = 0; i < G.ents.length; i++) {
+          var e = G.ents[i];
+          if (e.team !== 0 || e.kind !== "unit") continue;
+          if (e.type === "villager") { if (e.state === "idle") idle++; }
+          else soldiers++;
+        }
       }
-    }));
-    box.appendChild(g1);
-
-    var cam = document.createElement("div"); cam.className = "cam";
-    cam.appendChild(document.createElement("b"));
-    cam.appendChild(mk("\u25B2", "Pan up", function () { panStep(0, -26); }));
-    cam.appendChild(document.createElement("b"));
-    cam.appendChild(mk("\u25C0", "Pan left", function () { panStep(-26, 0); }));
-    cam.appendChild(mk("\u2295", "Re-centre", function () {
-      var G = CF.G; if (!G) return;
-      for (var i = 0; i < G.ents.length; i++) {
-        var e = G.ents[i];
-        if (e.team === 0 && e.kind === "building" && e.type === "towncenter") { CFV.focus(e.x, e.y); return; }
-      }
-    }));
-    cam.appendChild(mk("\u25B6", "Pan right", function () { panStep(26, 0); }));
-    cam.appendChild(document.createElement("b"));
-    cam.appendChild(mk("\u25BC", "Pan down", function () { panStep(0, 26); }));
-    cam.appendChild(document.createElement("b"));
-    box.appendChild(cam);
-
-    var g2 = document.createElement("div"); g2.className = "grp";
-    g2.appendChild(mk("\u2212", "Zoom out", function () { CFV.zoomBy(1.18); }));
-    g2.appendChild(mk("+", "Zoom in", function () { CFV.zoomBy(0.85); }));
-    box.appendChild(g2);
+      tArmy.textContent = soldiers; tArmy.style.display = soldiers ? "block" : "none";
+      tIdle.textContent = idle;     tIdle.style.display = idle ? "block" : "none";
+    }
+    counts();
+    if (window.__ctrlTimer) clearInterval(window.__ctrlTimer);
+    window.__ctrlTimer = setInterval(counts, 700);
 
     document.body.appendChild(box);
   }
