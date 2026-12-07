@@ -42,7 +42,7 @@
     font-variant-numeric:tabular-nums;padding:0 4px}
 
   /* ---------- selection card ---------- */
-  #selcard{position:fixed;left:10px;bottom:78px;z-index:28;width:250px;max-width:calc(100vw - 20px);
+  #selcard{position:fixed;left:10px;bottom:84px;z-index:28;width:250px;max-width:calc(100vw - 20px);
     background:rgba(21,26,36,.96);border:1px solid var(--line);border-radius:12px;padding:10px;
     backdrop-filter:blur(8px);display:none}
   #selcard.on{display:block}
@@ -58,13 +58,13 @@
   .rowbtns button.hot{border-color:var(--gold2);color:var(--gold)}
 
   /* ---------- bottom dock ---------- */
-  #dock{position:fixed;left:0;right:0;bottom:0;height:64px;z-index:30;display:flex;
+  #dock{position:fixed;left:0;right:0;bottom:0;height:72px;z-index:30;display:flex;
     background:linear-gradient(0deg,rgba(12,15,21,.98),rgba(12,15,21,.82));
     border-top:1px solid var(--line);backdrop-filter:blur(10px);padding-bottom:env(safe-area-inset-bottom)}
   .dbtn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-    background:none;border:none;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.04em;
+    background:none;border:none;color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.06em;
     cursor:pointer;position:relative}
-  .dbtn span{font-size:19px;line-height:1}
+  .dbtn span{font-size:26px;line-height:1}
   .dbtn.on{color:var(--gold)}
   .dbtn.on::after{content:"";position:absolute;top:0;left:22%;right:22%;height:2px;background:var(--gold);
     border-radius:0 0 3px 3px}
@@ -95,9 +95,9 @@
   .card button:active:not(:disabled){transform:scale(.98)}
 
   /* ---------- minimap ---------- */
-  #minimapWrap{position:fixed;right:10px;bottom:78px;z-index:28;width:132px;height:132px;
-    border-radius:10px;overflow:hidden;border:1px solid var(--gold2);background:#0e1219;
-    box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  #minimapWrap{position:fixed;left:10px;top:66px;z-index:28;width:104px;height:104px;
+    border-radius:50%;overflow:hidden;border:3px solid #c9a24a;background:#0e1219;
+    box-shadow:0 4px 14px rgba(0,0,0,.55),0 0 0 2px rgba(0,0,0,.4)}
   #minimap{width:100%;height:100%;display:block}
 
   /* ---------- toasts / banner ---------- */
@@ -234,7 +234,7 @@ const boot = async () => {
       await chain("https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js");
     }
   }
-  for (const f of ["cf-core.js?v=16", "cf-render.js?v=16", "cf-ui.js?v=16"]) {
+  for (const f of ["cf-core.js?v=17", "cf-render.js?v=17", "cf-ui.js?v=17"]) {
     await chain(f);
   }
 };
