@@ -42,7 +42,7 @@
     font-variant-numeric:tabular-nums;padding:0 4px}
 
   /* ---------- selection card ---------- */
-  #selcard{position:fixed;left:10px;bottom:84px;z-index:28;width:250px;max-width:calc(100vw - 20px);
+  #selcard{position:fixed;left:10px;bottom:14px;z-index:28;width:250px;max-width:calc(100vw - 20px);
     background:rgba(21,26,36,.96);border:1px solid var(--line);border-radius:12px;padding:10px;
     backdrop-filter:blur(8px);display:none}
   #selcard.on{display:block}
@@ -177,13 +177,7 @@
   <div id="pbody"></div>
 </div>
 
-<div id="dock">
-  <button class="dbtn" data-k="build"><span>&#9874;</span>BUILD</button>
-  <button class="dbtn" data-k="army"><span>&#9876;</span>ARMY</button>
-  <button class="dbtn" data-k="tech"><span>&#9733;</span>TECH</button>
-  <button class="dbtn" data-k="map"><span>&#9635;</span>MAP</button>
-  <button class="dbtn" data-k="menu"><span>&#9881;</span>MENU</button>
-</div>
+
 
 <div id="banner" class="on">
   <div class="box">
@@ -234,7 +228,7 @@ const boot = async () => {
       await chain("https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js");
     }
   }
-  for (const f of ["cf-core.js?v=17", "cf-render.js?v=17", "cf-ui.js?v=17"]) {
+  for (const f of ["cf-core.js?v=18", "cf-render.js?v=18", "cf-ui.js?v=18"]) {
     await chain(f);
   }
 };
