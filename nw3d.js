@@ -200,7 +200,10 @@
     var lim = A.panLimit();
     A.panX = Math.max(-lim, Math.min(lim, A.panX));
     A.panZ = Math.max(-lim, Math.min(lim, A.panZ));
-    camera.position.set(A.panX, dist * 0.94, A.panZ + dist * 0.62);
+    // Isometric gameplay view: equal X and Z offset, elevation about 36 degrees,
+    // matching Blair's Final Front reference (diamond grid, fortress as focal point).
+    var iso = 0.72;
+    camera.position.set(A.panX + dist * iso, dist * 0.74, A.panZ + dist * iso);
     camera.lookAt(A.panX, 0.6, A.panZ);
     camera.aspect = A.W / A.H;
     camera.updateProjectionMatrix();
@@ -211,13 +214,19 @@
     var span = A.W / A.PPU;
     var dist = Math.max(7.4, span * 0.62) / (A.zoom || 1);
     var worldPerPx = (dist * 1.05) / Math.max(1, A.H);
-    A.panX -= dxPx * worldPerPx * 1.6;
-    A.panZ -= dyPx * worldPerPx * 2.1;
+    // The camera now sits on the diagonal, so screen axes map onto world
+    // diagonals. Rotate the drag by 45 degrees or panning feels wrong.
+    var c = 0.7071;
+    var mx = (dxPx * c + dyPx * c);
+    var mz = (-dxPx * c + dyPx * c);
+    A.panX -= mx * worldPerPx * 1.8;
+    A.panZ -= mz * worldPerPx * 1.8;
     position();
   };
   A.panTo = function (wx, wz) { A.panX = wx; A.panZ = wz; if (A.ok) position(); };
   A.recenter = function () { A.panTo(0, 0); };
   A.getPan = function () { return { x: A.panX, z: A.panZ }; };
+  A.camera = function () { return camera; };
   A.setZoom = function (z) { A.zoom = Math.min(3.0, Math.max(0.55, z)); if (A.ok) position(); return A.zoom; };
   A.getZoom = function () { return A.zoom; };
   A.resize = function (w, h) { if (!A.ok) return; A.W = w; A.H = h; renderer.setSize(w, h, false); position(); };
