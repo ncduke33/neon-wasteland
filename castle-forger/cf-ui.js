@@ -272,6 +272,11 @@
 
   PANELS.menu = function (body) {
     civCards(body);
+    /* build and asset info lives here now, not as a floating debug line on the map */
+    var stampTxt = CFV.stamp ? CFV.stamp() : "";
+    if (stampTxt) {
+      card(body, "Version", "", stampTxt.replace(/\s*\u00b7\s*/g, " \u00b7 "));
+    }
     var c1 = card(body, "How to play", "", "Tap a villager, then tap a tree or rock to gather. Right click to move, gather or attack. Drag on the ground to box select. Two fingers or the wheel to zoom.");
     var c2 = card(body, "Restart", "", "Wipes this match and starts a fresh map.");
     var b2 = node("button", "act", "RESTART MATCH");
@@ -313,24 +318,21 @@
     if (document.getElementById("ctrl")) return;
     var st = document.createElement("style");
     st.textContent =
-      /* controls rebuilt: bigger targets, grouped by job, kept off the middle of the map */
-      "#ctrl{position:fixed;right:10px;bottom:112px;z-index:29;display:flex;" +
-      "flex-direction:column;gap:9px;align-items:flex-end}" +
-      "#ctrl .grp{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;max-width:236px}" +
-      "#ctrl .lbl{font:800 9px/1 ui-monospace,monospace;color:#cbb887;letter-spacing:1.4px;" +
-      "opacity:.85;margin-bottom:-4px}" +
-      "#ctrl button{width:54px;height:54px;border-radius:14px;border:1px solid #8a6a3c;" +
-      "background:linear-gradient(#4a3c20,#2a2012);color:#ffe9a8;font:800 12px/1 ui-monospace,monospace;" +
-      "cursor:pointer;display:flex;align-items:center;justify-content:center;letter-spacing:.6px;" +
-      "box-shadow:0 3px 0 #1a1409,0 0 0 1px rgba(0,0,0,.45);touch-action:manipulation;" +
+      /* compact controls: tucked above the dock, see-through, and collapsible
+         so they never sit on top of the battlefield */
+      "#ctrl{position:fixed;right:8px;bottom:76px;z-index:29;display:flex;" +
+      "flex-direction:column;gap:6px;align-items:flex-end;opacity:.95}" +
+      "#ctrl .grp{display:flex;gap:6px;justify-content:flex-end}" +
+      "#ctrl button{width:44px;height:44px;border-radius:11px;border:1px solid #8a6a3c;" +
+      "background:rgba(38,30,16,.88);color:#ffe9a8;font:800 10px/1 ui-monospace,monospace;" +
+      "cursor:pointer;display:flex;align-items:center;justify-content:center;letter-spacing:.5px;" +
+      "box-shadow:0 2px 0 rgba(0,0,0,.5);touch-action:manipulation;backdrop-filter:blur(4px);" +
       "-webkit-tap-highlight-color:transparent}" +
-      "#ctrl button:active{transform:translateY(2px);box-shadow:0 1px 0 #1a1409}" +
-      "#ctrl button.wide{width:auto;padding:0 15px}" +
-      "#ctrl .cam{display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(3,54px);gap:6px}" +
+      "#ctrl button:active{transform:translateY(1px);box-shadow:none}" +
+      "#ctrl .cam{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:4px}" +
       "#ctrl .cam b{visibility:hidden}" +
-      "@media(max-width:430px){#ctrl{bottom:104px}" +
-      "#ctrl button{width:48px;height:48px;font-size:11px}" +
-      "#ctrl .cam{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px)}}" +
+      "#ctrltog{width:46px;height:26px;border-radius:9px;font-size:12px;align-self:flex-end}" +
+      "#ctrl.mini .grp,#ctrl.mini .cam{display:none}" +
       ".cost{font:800 10px/1 ui-monospace,monospace;color:#cbb887}" +
       ".cost i{margin-right:2px}";
     document.head.appendChild(st);
@@ -345,6 +347,18 @@
       b.onclick = function (ev) { ev.preventDefault(); fn(); };
       return b;
     }
+
+    /* start collapsed so the battlefield is never covered; one tap opens the pad */
+    box.className = "mini";
+    var tog = document.createElement("button");
+    tog.id = "ctrltog"; tog.textContent = "\u25B4";
+    tog.title = "Hide or show the map controls";
+    tog.onclick = function (ev) {
+      ev.preventDefault();
+      box.classList.toggle("mini");
+      tog.textContent = box.classList.contains("mini") ? "\u25B4" : "\u25BE";
+    };
+    box.appendChild(tog);
 
     var g1 = document.createElement("div"); g1.className = "grp";
     g1.appendChild(mk("ALL", "Select all soldiers", selectAllArmy));
