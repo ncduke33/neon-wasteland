@@ -559,19 +559,33 @@
 
   var EXTRA = ["an_sheep","an_cow","an_horse","an_pig","tr_oak","tr_pine","tr_birch",
     "bs_bush","bs_flowerbush","gr_tall","fl_group","fe_fern"];
+  /* KayKit Medieval Hexagon Pack (CC0) - stone castle and village, team coloured.
+     Replaces the Quaternius Fantasy Inn set that read as an old German town. */
+  var KAYKIT = {
+    towncenter: "building_castle_blue",
+    house: "building_home_A_blue",
+    barracks: "building_barracks_blue",
+    lumbercamp: "building_lumbermill_blue",
+    miningcamp: "building_mine_blue",
+    blacksmith: "building_blacksmith_blue",
+    tower: "building_tower_A_blue",
+    farm: "building_windmill_blue",
+    wall: "wall_straight"
+  };
   function loadModels(done) {
-    if (!window.GLTFLoader) { stamp("BUILD 13 · NO MODEL LOADER"); if (done) done(0); return; }
+    if (!window.GLTFLoader) { stamp("BUILD 14 · NO MODEL LOADER"); if (done) done(0); return; }
     var loader = new window.GLTFLoader();
     var keys = Object.keys(CF.BUILDINGS || {}).concat(EXTRA);
     var pending = keys.length, loaded = 0;
     keys.forEach(function (k) {
-      loader.load("assets/" + k + ".glb", function (gltf) {
+      var src = KAYKIT[k] ? ("assets/kaykit/" + KAYKIT[k] + ".gltf") : ("assets/" + k + ".glb");
+      loader.load(src, function (gltf) {
         MODELS[k] = gltf.scene;
         loaded++;
-        stamp("BUILD 13 · MODELS " + loaded + "/" + keys.length);
+        stamp("BUILD 14 · MODELS " + loaded + "/" + keys.length);
         if (--pending === 0) { if (done) done(loaded); }
       }, undefined, function () {
-        stamp("BUILD 13 · MODELS " + loaded + "/" + keys.length + " (some failed)");
+        stamp("BUILD 14 · MODELS " + loaded + "/" + keys.length + " (some failed)");
         if (--pending === 0) { if (done) done(loaded); }
       });
     });
@@ -747,7 +761,7 @@
         for (var mid in meshes) { scene.remove(meshes[mid]); delete meshes[mid]; }
         buildNature();
         buildAnimals();
-        stamp("BUILD 13 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
+        stamp("BUILD 14 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
               " · ANIMALS " + animals.length);
       });
     }
