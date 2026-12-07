@@ -9,7 +9,7 @@
   var sun = null;
   var cam = { tx: 0, tz: 0, dist: 150, pitch: 0.92 };
   var dragBox = null, dragging = false, dragStart = null, dragNow = null;
-  var panning = false, panLast = null, pointers = {};
+  var panning = false, panLast = null, pointers = {}, lastPtrType = "mouse";
   var TEAM = [0x2f5fae, 0xb03a2e];
 
   CFV.TEAM = TEAM;
@@ -205,6 +205,9 @@
     cam.dist = Math.max(48, Math.min(320, cam.dist * f));
   };
   CFV.camera = function () { return camera; };
+  CFV.inputMode = function () {
+    return { lastPtrType: lastPtrType, coarse: !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches) };
+  };
   CFV.scene = function () { return scene; };
 
   function updateCamera() {
@@ -582,7 +585,7 @@
     wall: "wall_straight"
   };
   function loadModels(done) {
-    if (!window.GLTFLoader) { stamp("BUILD 18 · NO MODEL LOADER"); if (done) done(0); return; }
+    if (!window.GLTFLoader) { stamp("BUILD 19 · NO MODEL LOADER"); if (done) done(0); return; }
     var loader = new window.GLTFLoader();
     var keys = Object.keys(CF.BUILDINGS || {}).concat(EXTRA);
     var pending = keys.length, loaded = 0;
@@ -591,10 +594,10 @@
       loader.load(src, function (gltf) {
         MODELS[k] = gltf.scene;
         loaded++;
-        stamp("BUILD 18 · MODELS " + loaded + "/" + keys.length);
+        stamp("BUILD 19 · MODELS " + loaded + "/" + keys.length);
         if (--pending === 0) { if (done) done(loaded); }
       }, undefined, function () {
-        stamp("BUILD 18 · MODELS " + loaded + "/" + keys.length + " (some failed)");
+        stamp("BUILD 19 · MODELS " + loaded + "/" + keys.length + " (some failed)");
         if (--pending === 0) { if (done) done(loaded); }
       });
     });
@@ -770,7 +773,7 @@
         for (var mid in meshes) { scene.remove(meshes[mid]); delete meshes[mid]; }
         buildNature();
         buildAnimals();
-        stamp("BUILD 18 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
+        stamp("BUILD 19 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
               " · ANIMALS " + animals.length);
       });
     }
@@ -920,6 +923,7 @@
     el.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
 
     el.addEventListener("pointerdown", function (ev) {
+      lastPtrType = ev.pointerType || "mouse";
       el.setPointerCapture && el.setPointerCapture(ev.pointerId);
       pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
       var n = Object.keys(pointers).length;
@@ -1012,6 +1016,28 @@
         }
         return;
       }
+      /* Trust the device, not the event: some browsers report a finger as a mouse.
+         A coarse pointer means a touch-first screen, so taps must be able to give orders. */
+      var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+      var isTouch = (lastPtrType === "touch" || lastPtrType === "pen") || coarse;
+      var selNow = CF.selected ? CF.selected() : [];
+      if (isTouch && selNow.length) {
+        /* A phone has no right click, so a tap with units selected is the order.
+           Tap a friendly unit to re-select, tap anything else to send them there. */
+        if (clicked && clicked.team === 0) {
+          var soleId = (selNow.length === 1) ? (selNow[0] && selNow[0].id !== undefined ? selNow[0].id : selNow[0]) : null;
+          if (clicked.kind === "unit" && soleId === clicked.id) {
+            if (CF.select) CF.select([]);
+            if (window.CFUI) CFUI.onSelectChange();
+            return;
+          }
+          if (CF.select) CF.select([clicked.id]);
+          if (window.CFUI) CFUI.onSelectChange();
+          return;
+        }
+        issueCommandAt(ev.clientX, ev.clientY, clicked);
+        return;
+      }
       if (clicked) {
         if (CF.select) CF.select([clicked.id]);
         if (window.CFUI) CFUI.onSelectChange();
@@ -1019,6 +1045,21 @@
         if (CF.select) CF.select([]);
         if (window.CFUI) CFUI.onSelectChange();
       }
+    }
+    function issueCommandAt(cx, cy, target) {
+      var t = target || pickEntity(cx, cy);
+      var g = groundAt(cx, cy);
+      if (t && t.team === 1) {
+        CF.command({ kind: "attack", targetId: t.id });
+      } else if (t && t.kind === "node") {
+        CF.command({ kind: "gather", targetId: t.id });
+      } else if (t && t.kind === "building" && t.team === 0 && t.progress < 1) {
+        CF.command({ kind: "build", targetId: t.id });
+      } else if (g) {
+        CF.command({ kind: "move", x: g.x, y: g.y });
+        if (window.CFUI && CFUI.ping) CFUI.ping(g.x, g.y);
+      }
+      return true;
     }
     el.addEventListener("pointerup", endPointer);
     el.addEventListener("pointercancel", function (ev) { delete pointers[ev.pointerId]; hideDrag(); dragStart = null; panning = false; });
@@ -1028,18 +1069,7 @@
       if (ev.button !== 2) return;
       var sel = CF.selected();
       if (!sel.length) return;
-      var target = pickEntity(ev.clientX, ev.clientY);
-      var g = groundAt(ev.clientX, ev.clientY);
-      if (target && target.team === 1) {
-        CF.command({ kind: "attack", targetId: target.id });
-      } else if (target && target.kind === "node") {
-        CF.command({ kind: "gather", targetId: target.id });
-      } else if (target && target.kind === "building" && target.team === 0 && target.progress < 1) {
-        CF.command({ kind: "build", targetId: target.id });
-      } else if (g) {
-        CF.command({ kind: "move", x: g.x, y: g.y });
-        if (window.CFUI) CFUI.ping(g.x, g.y);
-      }
+      issueCommandAt(ev.clientX, ev.clientY, null);
     });
 
     el.addEventListener("wheel", function (ev) {
