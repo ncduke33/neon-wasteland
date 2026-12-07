@@ -190,6 +190,7 @@
     raycaster = new T.Raycaster();
     clock = new T.Clock();
     position();
+    loadTurrets();
     A.ok = true;
     return true;
   };
@@ -227,6 +228,7 @@
   A.recenter = function () { A.panTo(0, 0); };
   A.getPan = function () { return { x: A.panX, z: A.panZ }; };
   A.camera = function () { return camera; };
+  A.turrets = function () { return TURRET_MODELS; };
   A.setZoom = function (z) { A.zoom = Math.min(3.0, Math.max(0.55, z)); if (A.ok) position(); return A.zoom; };
   A.getZoom = function () { return A.zoom; };
   A.resize = function (w, h) { if (!A.ok) return; A.W = w; A.H = h; renderer.setSize(w, h, false); position(); };
@@ -890,6 +892,54 @@
     return m;
   };
 
+  var TURRET_MODELS = {};
+  var TURRET_FILES = {
+    gun: "assets/turrets/turret_gun.glb",
+    gun2: "assets/turrets/turret_gun2.glb",
+    cannon: "assets/turrets/turret_cannon.glb",
+    teleporter: "assets/turrets/turret_teleporter.glb"
+  };
+  var turretsAsked = false;
+  function normalizeTurret(root) {
+    var bb = new T.Box3().setFromObject(root);
+    var size = new T.Vector3(); bb.getSize(size);
+    var s = 1.2 / Math.max(0.0001, Math.max(size.x, size.z));
+    root.scale.setScalar(s);
+    bb = new T.Box3().setFromObject(root);
+    root.position.x -= (bb.min.x + bb.max.x) / 2;
+    root.position.z -= (bb.min.z + bb.max.z) / 2;
+    root.position.y -= bb.min.y;
+    return root;
+  }
+  function applyTurretModels() {
+    if (!A.ok) return;
+    scene.traverse(function (o) {
+      if (!o.userData || o.userData.kind !== "turret" || o.userData.swapped) return;
+      var src = TURRET_MODELS[o.userData.modelKey];
+      if (!src || !o.userData.head) return;
+      var head = o.userData.head;
+      while (head.children.length) head.remove(head.children[0]);
+      head.add(src.clone(true));
+      o.userData.swapped = 1;
+    });
+  }
+  function loadTurrets() {
+    if (turretsAsked) return;
+    turretsAsked = true;
+    // three r147's classic examples/js loader attaches to THREE, not window.
+    var GL = window.GLTFLoader || (window.THREE && window.THREE.GLTFLoader);
+    if (!GL) { if (window.console) console.warn("turret loader unavailable"); return; }
+    var loader = new GL();
+    Object.keys(TURRET_FILES).forEach(function (k) {
+      loader.load(TURRET_FILES[k], function (gltf) {
+        var root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+        if (!root) return;
+        TURRET_MODELS[k] = normalizeTurret(root);
+        applyTurretModels();
+      }, undefined, function (err) { if (window.console) console.warn("turret load failed", k, err); });
+    });
+  }
+
   A.addTurret = function (o) {
     if (!A.ok) return null;
     var w = A.toWorld(o.x, o.y);
@@ -904,7 +954,16 @@
     head.position.y = 0.62;
     g.add(head);
     g.position.set(w.x, 0.02, w.z);
-    g.userData = { kind: "turret", head: head, barrel: head };
+    g.userData = {
+      kind: "turret", head: head, barrel: head,
+      modelKey: o.heavy ? "cannon" : (o.kind === "teleporter" ? "teleporter" : (Math.random() < 0.5 ? "gun" : "gun2"))
+    };
+    var srcModel = TURRET_MODELS[g.userData.modelKey];
+    if (srcModel) {
+      while (head.children.length) head.remove(head.children[0]);
+      head.add(srcModel.clone(true));
+      g.userData.swapped = 1;
+    }
     scene.add(g);
     return g;
   };
