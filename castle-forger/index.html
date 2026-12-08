@@ -216,7 +216,8 @@ const boot = async () => {
   try {
     const THREE = await import("three");
     const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
-    window.THREE = THREE; window.GLTFLoader = GLTFLoader;
+    const { RGBELoader } = await import("three/addons/loaders/RGBELoader.js");
+    window.THREE = THREE; window.GLTFLoader = GLTFLoader; window.RGBELoader = RGBELoader;
   } catch (e) {
     /* no import-map support: use a matched classic three + classic GLTFLoader
        so the 3D models still load instead of silently reverting to boxes */
@@ -224,11 +225,12 @@ const boot = async () => {
     try {
       await chain("https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js");
       await chain("https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js");
+      try { await chain("https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/RGBELoader.js"); } catch (e3) {}
     } catch (e2) {
       await chain("https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js");
     }
   }
-  for (const f of ["cf-core.js?v=19", "cf-render.js?v=19", "cf-ui.js?v=19"]) {
+  for (const f of ["cf-core.js?v=20", "cf-render.js?v=20", "cf-ui.js?v=20"]) {
     await chain(f);
   }
 };
