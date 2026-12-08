@@ -84,8 +84,9 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
     if ("toneMapping" in renderer) {
-      renderer.toneMapping = T.NoToneMapping;
-      renderer.toneMappingExposure = 1.0;
+      /* photoreal pass: ACES filmic response so HDRI highlights roll off like a camera */
+      renderer.toneMapping = (T.ACESFilmicToneMapping !== undefined) ? T.ACESFilmicToneMapping : T.NoToneMapping;
+      renderer.toneMappingExposure = 1.05;
     }
     if ("outputColorSpace" in renderer && T.SRGBColorSpace) renderer.outputColorSpace = T.SRGBColorSpace;
     stage.appendChild(renderer.domElement);
@@ -111,6 +112,53 @@
     scene.add(sun);
     scene.add(sun.target);
 
+    /* ---------- PHOTOREAL PASS ----------
+       CC0 Poly Haven: image-based lighting from a real HDR sky, plus PBR ground
+       maps (diffuse / normal / roughness) so the terrain is lit like a photograph. */
+    var PHOTO = "../assets/photo/";
+    var photoTex = new T.TextureLoader();
+    var photoReady = { sky: false, ground: false };
+
+    function setRepeat(t, n) {
+      t.wrapS = t.wrapT = T.RepeatWrapping;
+      t.repeat.set(n, n);
+      t.anisotropy = 8;
+      return t;
+    }
+
+    function loadPhotoSky() {
+      var RL = window.RGBELoader || (T && T.RGBELoader);
+      if (!RL) { console.warn("no RGBELoader, keeping flat sky"); return; }
+      new RL().load(PHOTO + "cf_sky.hdr", function (hdr) {
+        hdr.mapping = T.EquirectangularReflectionMapping;
+        scene.environment = hdr;
+        scene.background = hdr;
+        scene.fog = null;
+        photoReady.sky = true;
+        if (window.CFV) CFV.photoState = photoReady;
+      }, undefined, function (e) { console.warn("sky failed", e); });
+    }
+
+    function loadPhotoGround(mat) {
+      function one(file, slot, srgb) {
+        photoTex.load(PHOTO + file, function (t) {
+          setRepeat(t, 26);
+          if (srgb && T.SRGBColorSpace && "colorSpace" in t) t.colorSpace = T.SRGBColorSpace;
+          else if (srgb && t.encoding !== undefined && T.sRGBEncoding !== undefined) t.encoding = T.sRGBEncoding;
+          mat[slot] = t;
+          mat.needsUpdate = true;
+          if (slot === "map") { photoReady.ground = true; if (window.CFV) CFV.photoState = photoReady; }
+        }, undefined, function () {});
+      }
+      one("grass_diff.jpg", "map", true);
+      one("grass_nor.jpg", "normalMap", false);
+      one("grass_rough.jpg", "roughnessMap", false);
+      mat.roughness = 0.95;
+      mat.metalness = 0;
+      mat.vertexColors = false;
+      mat.needsUpdate = true;
+    }
+
     /* ground: textured, gently undulating, vertex coloured */
     var seg = 110;
     var geo = new T.PlaneGeometry(W, W, seg, seg);
@@ -130,12 +178,13 @@
     }
     geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    var ground = new T.Mesh(geo, new T.MeshStandardMaterial({
-      map: groundTexture(), vertexColors: true, roughness: 1, metalness: 0
-    }));
+    var groundMat = new T.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: 0xffffff });
+    loadPhotoGround(groundMat);
+    var ground = new T.Mesh(geo, groundMat);
     ground.position.set(W / 2, 0, W / 2);
     ground.receiveShadow = true;
     scene.add(ground);
+    loadPhotoSky();
 
     /* fog of war overlay */
     fogCanvas = document.createElement("canvas");
@@ -585,7 +634,7 @@
     wall: "wall_straight"
   };
   function loadModels(done) {
-    if (!window.GLTFLoader) { stamp("BUILD 19 · NO MODEL LOADER"); if (done) done(0); return; }
+    if (!window.GLTFLoader) { stamp("BUILD 20 · NO MODEL LOADER"); if (done) done(0); return; }
     var loader = new window.GLTFLoader();
     var keys = Object.keys(CF.BUILDINGS || {}).concat(EXTRA);
     var pending = keys.length, loaded = 0;
@@ -594,10 +643,10 @@
       loader.load(src, function (gltf) {
         MODELS[k] = gltf.scene;
         loaded++;
-        stamp("BUILD 19 · MODELS " + loaded + "/" + keys.length);
+        stamp("BUILD 20 · MODELS " + loaded + "/" + keys.length);
         if (--pending === 0) { if (done) done(loaded); }
       }, undefined, function () {
-        stamp("BUILD 19 · MODELS " + loaded + "/" + keys.length + " (some failed)");
+        stamp("BUILD 20 · MODELS " + loaded + "/" + keys.length + " (some failed)");
         if (--pending === 0) { if (done) done(loaded); }
       });
     });
@@ -773,7 +822,7 @@
         for (var mid in meshes) { scene.remove(meshes[mid]); delete meshes[mid]; }
         buildNature();
         buildAnimals();
-        stamp("BUILD 19 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
+        stamp("BUILD 20 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
               " · ANIMALS " + animals.length);
       });
     }
