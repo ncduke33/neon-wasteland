@@ -403,6 +403,7 @@
     return clone;
   }
   function applyEnemyModels() {
+    if (A.applyPlayerModels) A.applyPlayerModels();
     if (!A.ok) return;
     scene.traverse(function (o) {
       if (!o.userData || o.userData.kind !== "enemy" || o.userData.swapped) return;
@@ -988,8 +989,51 @@
       : humanoid({ suit: o.ally ? 0x2a2140 : 0x22303a, armor: 0x2b3d45, accent: accent, helmet: 0x2b3d45, heavy: cls === "Cyberpsycho" });
     m.position.set(w.x, 0.02, w.z);
     shadows(m);
+    applyPlayerModel(m, cls);
     scene.add(m);
     return m;
+  };
+
+  /* player units reuse the Quaternius robots, tinted blue so the two-faction
+     code reads at a glance: blue/cyan is you, orange/red is the enemy */
+  function playerFromModel(targetH, tint) {
+    var src = ENEMY_MODELS["robot_enemy"];
+    if (!src) return null;
+    var c = src.clone(true);
+    c.traverse(function (o) {
+      if (o.isMesh) {
+        o.castShadow = true;
+        if (o.material) {
+          o.material = o.material.clone();
+          if (o.material.color) o.material.color.setHex(tint);
+          if (o.material.emissive) o.material.emissive.setHex(0x06243c);
+        }
+      }
+    });
+    return normalizeEnemy(c, targetH);
+  }
+
+  function applyPlayerModel(m, cls) {
+    if (!m || m.userData.playerSwapped) return false;
+    var model = playerFromModel(cls === "Cyberpsycho" ? 2.2 : 1.9, 0x2f7fd0);
+    if (!model) return false;
+    for (var i = m.children.length - 1; i >= 0; i--) m.remove(m.children[i]);
+    m.add(model);
+    /* the animation loop guards on legs.length / arms.length, so empty is safe */
+    m.userData.legs = [];
+    m.userData.arms = [];
+    m.userData.playerSwapped = 1;
+    return true;
+  }
+  A.applyPlayerModels = function () {
+    if (!A.ok) return 0;
+    var n = 0;
+    scene.traverse(function (o) {
+      if (o.userData && o.userData.kind === "unit" && !o.userData.playerSwapped) {
+        if (applyPlayerModel(o, o.userData.cls)) n++;
+      }
+    });
+    return n;
   };
 
   A.addEnemy = function (o) {
