@@ -156,6 +156,9 @@
       mat.roughness = 0.95;
       mat.metalness = 0;
       mat.vertexColors = false;
+      /* Poly Haven scans are real-world grass, which skews dry brown.
+         Keep the photographic detail, grade it toward living green. */
+      mat.color = new T.Color(0.74, 1.55, 0.60);
       mat.needsUpdate = true;
     }
 
