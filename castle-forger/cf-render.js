@@ -507,6 +507,74 @@
     return g;
   }
 
+  /* ---------- KayKit adventurer models replace the box-built people ---------- */
+  var CHAR_MODELS = {};
+  var CHAR_FILES = {
+    villager: "Barbarian", spearman: "Knight", archer: "Rogue_Hooded",
+    knight: "Knight", chieftain: "Barbarian", champion: "Knight", paladin: "Knight"
+  };
+  var charsAsked = false;
+
+  function normalizeChar(root, targetH) {
+    var bb = new T.Box3().setFromObject(root);
+    var size = new T.Vector3(); bb.getSize(size);
+    var s = targetH / Math.max(0.0001, size.y);
+    root.scale.setScalar(s);
+    bb = new T.Box3().setFromObject(root);
+    root.position.x -= (bb.min.x + bb.max.x) / 2;
+    root.position.z -= (bb.min.z + bb.max.z) / 2;
+    root.position.y -= bb.min.y;
+    return root;
+  }
+
+  function applyCharModel(g, unitType) {
+    var key = CHAR_FILES[unitType];
+    var src = key ? CHAR_MODELS[key] : null;
+    if (!src || !g || g.userData.charSwapped) return false;
+    /* drop the procedural body, keep the team light pool under the unit */
+    for (var i = g.children.length - 1; i >= 0; i--) {
+      if (!g.children[i].userData.isGlow) g.remove(g.children[i]);
+    }
+    var c = src.clone(true);
+    c.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+    g.add(normalizeChar(c, 1.9));
+    g.userData.charSwapped = 1;
+    return true;
+  }
+
+  function applyAllCharModels() {
+    if (!scene) return;
+    var n = 0;
+    scene.traverse(function (o) {
+      if (o.userData && o.userData.unitType && !o.userData.charSwapped) {
+        if (applyCharModel(o, o.userData.unitType)) n++;
+      }
+    });
+    return n;
+  }
+
+  function loadChars() {
+    if (charsAsked) return;
+    charsAsked = true;
+    var GL = window.GLTFLoader;
+    if (!GL) { if (window.console) console.warn("char loader unavailable"); return; }
+    var loader = new GL();
+    var names = ["Knight", "Barbarian", "Rogue_Hooded"];
+    var left = names.length;
+    function done() { if (--left === 0) applyAllCharModels(); }
+    names.forEach(function (nm) {
+      loader.load("assets/chars/" + nm + ".glb", function (gltf) {
+        CHAR_MODELS[nm] = gltf.scene;
+        done();
+      }, undefined, function (err) {
+        if (window.console) console.warn("char load failed", nm, err && err.message);
+        done();
+      });
+    });
+  }
+  CFV.chars = function () { return CHAR_MODELS; };
+  CFV.charMap = function () { return CHAR_FILES; };
+
   function buildUnit(e) {
     var g = new T.Group();
     var tc = teamColor(e.team);
@@ -520,6 +588,7 @@
     glow.position.y = 0.03;
     glow.userData.isGlow = 1;
     g.add(glow);
+    g.userData.unitType = e.type;
     if (e.type === "griffin") g.add(creatureGriffin(e));
     else if (e.type === "minotaur") g.add(creatureMinotaur(e));
     else if (e.type === "dragon") g.add(creatureDragon(e));
@@ -561,6 +630,10 @@
       g.add(coneMesh(0.18, 0.5, 6, 0xcfd6dd, 0.52, 3.1, 0.12));
     }
     g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+
+    /* swap in the real character model if it has finished loading.
+       applyCharModel keeps the team light pool and returns false until then. */
+    applyCharModel(g, e.type);
 
     /* health bar */
     var bar = new T.Group();
@@ -637,7 +710,7 @@
     wall: "wall_straight"
   };
   function loadModels(done) {
-    if (!window.GLTFLoader) { stamp("BUILD 20 · NO MODEL LOADER"); if (done) done(0); return; }
+    if (!window.GLTFLoader) { stamp("BUILD 21 · NO MODEL LOADER"); if (done) done(0); return; }
     var loader = new window.GLTFLoader();
     var keys = Object.keys(CF.BUILDINGS || {}).concat(EXTRA);
     var pending = keys.length, loaded = 0;
@@ -646,10 +719,10 @@
       loader.load(src, function (gltf) {
         MODELS[k] = gltf.scene;
         loaded++;
-        stamp("BUILD 20 · MODELS " + loaded + "/" + keys.length);
+        stamp("BUILD 21 · MODELS " + loaded + "/" + keys.length);
         if (--pending === 0) { if (done) done(loaded); }
       }, undefined, function () {
-        stamp("BUILD 20 · MODELS " + loaded + "/" + keys.length + " (some failed)");
+        stamp("BUILD 21 · MODELS " + loaded + "/" + keys.length + " (some failed)");
         if (--pending === 0) { if (done) done(loaded); }
       });
     });
@@ -819,13 +892,14 @@
     if (lastAnimT) updateAnimals(Math.min(0.05, (nowMs - lastAnimT) / 1000));
     lastAnimT = nowMs;
     if (!waterBuilt && CF.G) { buildWater(); waterBuilt = true; }
+    if (!charsAsked) loadChars();
     if (!modelsAsked && CF.G) {
       modelsAsked = true;
       loadModels(function (n) {
         for (var mid in meshes) { scene.remove(meshes[mid]); delete meshes[mid]; }
         buildNature();
         buildAnimals();
-        stamp("BUILD 20 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
+        stamp("BUILD 21 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
               " · ANIMALS " + animals.length);
       });
     }
