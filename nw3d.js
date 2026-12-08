@@ -193,6 +193,7 @@
     clock = new T.Clock();
     position();
     loadTurrets();
+    loadEnemies();
     A.ok = true;
     return true;
   };
@@ -376,8 +377,75 @@
     return g;
   }
 
+  var ENEMY_MODELS = {};
+  var ENEMY_FILES = {
+    robot_enemy: "assets/enemies/robot_enemy.glb",
+    robot_enemy_large: "assets/enemies/robot_enemy_large.glb",
+    robot_enemy_flying: "assets/enemies/robot_enemy_flying.glb"
+  };
+  var enemiesAsked = false;
+  function normalizeEnemy(root, targetH) {
+    var bb = new T.Box3().setFromObject(root);
+    var size = new T.Vector3(); bb.getSize(size);
+    var s = targetH / Math.max(0.0001, size.y);
+    root.scale.setScalar(s);
+    bb = new T.Box3().setFromObject(root);
+    root.position.x -= (bb.min.x + bb.max.x) / 2;
+    root.position.z -= (bb.min.z + bb.max.z) / 2;
+    root.position.y -= bb.min.y;
+    return root;
+  }
+  function enemyFromModel(key, targetH) {
+    var src = ENEMY_MODELS[key];
+    if (!src) return null;
+    var clone = src.clone(true);
+    clone.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return clone;
+  }
+  function applyEnemyModels() {
+    if (!A.ok) return;
+    scene.traverse(function (o) {
+      if (!o.userData || o.userData.kind !== "enemy" || o.userData.swapped) return;
+      var key = o.userData.boss ? "robot_enemy_large" : "robot_enemy";
+      var src = ENEMY_MODELS[key];
+      if (!src) return;
+      for (var i = o.children.length - 1; i >= 0; i--) {
+        var c = o.children[i];
+        if (c !== o.userData.ring) o.remove(c);
+      }
+      o.add(src.clone(true));
+      o.userData.legs = [];
+      o.userData.arms = [];
+      o.userData.swapped = 1;
+    });
+  }
+  function loadEnemies() {
+    if (enemiesAsked) return;
+    enemiesAsked = true;
+    var GL = window.GLTFLoader || (window.THREE && window.THREE.GLTFLoader);
+    if (!GL) { if (window.console) console.warn("enemy loader unavailable"); return; }
+    var loader = new GL();
+    Object.keys(ENEMY_FILES).forEach(function (k) {
+      loader.load(ENEMY_FILES[k], function (gltf) {
+        var root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+        if (!root) return;
+        ENEMY_MODELS[k] = normalizeEnemy(root, k === "robot_enemy_large" ? 2.7 : 1.95);
+        applyEnemyModels();
+      }, undefined, function (err) { if (window.console) console.warn("enemy load failed", k, err); });
+    });
+  }
+  A.enemies = function () { return ENEMY_MODELS; };
+
   function trooper(opt) {
-    var g = humanoid({
+    var g = new T.Group();
+    var em = enemyFromModel("robot_enemy", 1.95);
+    if (em) {
+      g.add(em);
+      g.userData = { kind: "enemy", legs: [], arms: [], head: null, model: em,
+        phase: Math.random() * 6.28, moving: 0, swapped: 1 };
+      return g;
+    }
+    g = humanoid({
       suit: opt && opt.suit || 0x3a1a20, armor: 0x50222a, accent: ENEMY_RED,
       helmet: 0x3b1a20, skin: SKIN_DARK, heavy: !!(opt && opt.heavy), pack: false
     });
@@ -387,6 +455,15 @@
 
   function walker(scale) {
     var g = new T.Group();
+    var wm = enemyFromModel("robot_enemy_large", 2.7);
+    if (wm) {
+      g.add(wm);
+      var wring = put(g, G.torus, mat(0xff4455, 0xff4455, 1.4), 1.4, 1.4, 1.4, 0, 1.9, 0, Math.PI / 2.3);
+      g.scale.setScalar(scale || 1);
+      g.userData = { kind: "enemy", boss: true, legs: [], arms: [], ring: wring,
+        phase: Math.random() * 6.28, moving: 0, swapped: 1 };
+      return g;
+    }
     var shell = 0x3a1620, accent = 0xff4455;
     put(g, G.box, mat(shell, accent, 0.3), 1.0, 0.62, 0.8, 0, 1.9, 0);
     put(g, G.box, mat(0x24101a, accent, 0.2), 1.3, 0.24, 0.9, 0, 1.55, 0);
