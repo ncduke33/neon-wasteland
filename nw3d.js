@@ -4,6 +4,8 @@
   var T = window.THREE;
   var A = { ok: false, W: 0, H: 0, PPU: 34, zoom: 0.95, can3d: false, panX: 0, panZ: 0 };
   window.NW3D = A;
+  A.scene = function () { return scene; };
+  A.renderer = function () { return renderer; };
   if (!T) return;
   try {
     var probe = document.createElement("canvas");
@@ -148,7 +150,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
     renderer.toneMapping = T.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.60;
+    renderer.toneMappingExposure = 1.02;
     /* r150 outputs sRGB by default; forcing outputEncoding here double-encoded and washed the scene out */
     if (renderer.outputColorSpace !== undefined && T.SRGBColorSpace) renderer.outputColorSpace = T.SRGBColorSpace;
     if (renderer.outputEncoding !== undefined && T.sRGBEncoding) renderer.outputEncoding = T.sRGBEncoding;
@@ -459,10 +461,41 @@
     fadeMeshes = [];
     var Q = { bld: [], roof: [], kerb: [], walk: [], pole: [], lamp: [], planter: [], trunk: [], leaf: [], win: [], carBody: [], carTop: [], carGlass: [], carLamp: [], carWheel: [], walkLine: [], neonBox: [] };
 
-    var ground = new T.Mesh(new T.PlaneGeometry(90, 90), new T.MeshStandardMaterial({ color: 0x0d1620, metalness: 0.22, roughness: 0.92 }));
+    var groundMat = new T.MeshStandardMaterial({ color: 0xffffff, metalness: 0.02, roughness: 0.94 });
+    var ground = new T.Mesh(new T.PlaneGeometry(90, 90), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     townRoot.add(ground);
+
+    /* ---------- photoreal pass: CC0 Poly Haven desert HDRI + sand ground ---------- */
+    window.NW_PHOTO = { sky: false, ground: false };
+    (function photoreal() {
+      var base = "assets/photo/";
+      var L = new T.TextureLoader();
+      function tex(file, srgb) {
+        var t = L.load(base + file);
+        t.wrapS = t.wrapT = T.RepeatWrapping;
+        t.repeat.set(30, 30);
+        t.anisotropy = 8;
+        if (srgb && T.sRGBEncoding) t.encoding = T.sRGBEncoding;
+        return t;
+      }
+      groundMat.map = tex("sand_diff.jpg", true);
+      groundMat.normalMap = tex("sand_nor.jpg", false);
+      groundMat.roughnessMap = tex("sand_rough.jpg", false);
+      groundMat.color = new T.Color(1.16, 1.00, 0.84);   /* warm sandstone */
+      groundMat.needsUpdate = true;
+      window.NW_PHOTO.ground = true;
+      if (T.RGBELoader) {
+        new T.RGBELoader().load(base + "nw_sky.hdr", function (hdr) {
+          hdr.mapping = T.EquirectangularReflectionMapping;
+          scene.environment = hdr;
+          scene.background = hdr;
+          scene.fog = new T.FogExp2(0xd9c49a, 0.0072);   /* warm desert haze */
+          window.NW_PHOTO.sky = true;
+        }, undefined, function () { /* keep the dark sky rather than break the scene */ });
+      }
+    })();
     /* district colour washes so the board is not one flat tone */
     var washes = [[0x38f5e0, -6.5, 4.2], [0xff3d8b, 7.2, 3.4], [0x4a6bff, 3.4, -6.6], [0x7dffb0, -4.8, -5.8]];
     washes.forEach(function (wsh) {
