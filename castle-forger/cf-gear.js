@@ -26,6 +26,28 @@
     chest: "\u2748", shoulders: "\u25C6", hips: "\u25A4"
   };
 
+  /* Two rig families are supported. KayKit uses handslot.r / handslot.l /
+     head / chest / hips; Quaternius modular uses Hand.R / Hand.L / Head /
+     Chest / Hips. Try every candidate in order and take the first hit, so the
+     same catalogue works whichever character model is loaded. */
+  var BONE_CANDIDATES = {
+    weapon:    ["handslot.r", "Hand.R", "MiddleHand.R", "hand.r"],
+    offhand:   ["handslot.l", "Hand.L", "MiddleHand.L", "hand.l"],
+    head:      ["head", "Head", "Neck"],
+    chest:     ["chest", "Chest", "Spine"],
+    shoulders: ["chest", "Chest", "Shoulder.R"],
+    hips:      ["hips", "Hips", "Root"]
+  };
+  /* Per-slot mount rotation, solved empirically against the Quaternius rig by
+     trying ten rotation combinations and measuring the world bounding box.
+     With no rotation a sword lies flat pointing along Z (h 0.09, d 1.27) and
+     the kite shield lies flat too (h 0.43). A quarter turn about X stands both
+     upright: sword h 1.27, shield h 0.94. */
+  var SLOT_ROT = {
+    weapon: [Math.PI / 2, 0, 0],
+    offhand: [Math.PI / 2, 0, 0]
+  };
+
   var BONE_FOR_SLOT = {
     weapon: "handslot.r", offhand: "handslot.l", head: "head",
     chest: "chest", shoulders: "chest", hips: "hips"
@@ -322,14 +344,29 @@
       var item = byId[itemId];
       if (!item || !root) return null;
       detach(root, slot);
-      var bone = findBone(root, BONE_FOR_SLOT[slot]);
+      var bone = null;
+      var cands = BONE_CANDIDATES[slot] || [BONE_FOR_SLOT[slot]];
+      for (var ci = 0; ci < cands.length && !bone; ci++) bone = findBone(root, cands[ci]);
       if (!bone) return null;
 
       var obj = item.build();
       var m = item.mount || {};
-      if (m.pos) obj.position.set(m.pos[0], m.pos[1], m.pos[2]);
-      if (m.rot) obj.rotation.set(m.rot[0], m.rot[1], m.rot[2]);
-      if (m.scale) obj.scale.setScalar(m.scale);
+
+      /* Rig families disagree wildly on scale. KayKit bones sit at roughly
+         world scale 1, but the Quaternius armature carries about 107x, so a
+         piece parented to a bone inherits that and renders as a giant. Divide
+         both the offset and the size by the bone's world scale so every item
+         lands at the same real-world size on either rig. */
+      var ws = new T.Vector3();
+      bone.getWorldScale(ws);
+      var inv = 1 / Math.max(0.0001, ws.x);
+      var baseScale = (m.scale || 1) * inv;
+
+      if (m.pos) obj.position.set(m.pos[0] * inv, m.pos[1] * inv, m.pos[2] * inv);
+      var sr = SLOT_ROT[slot] || [0, 0, 0];
+      var ir = m.rot || [0, 0, 0];
+      obj.rotation.set(ir[0] + sr[0], ir[1] + sr[1], ir[2] + sr[2]);
+      obj.scale.setScalar(baseScale);
       obj.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
       obj.userData.isGear = slot;
 
@@ -372,7 +409,8 @@
 
   global.CFGear = {
     SLOTS: SLOTS, SLOT_LABEL: SLOT_LABEL, SLOT_ICON: SLOT_ICON,
-    RARITY: RARITY, BONE_FOR_SLOT: BONE_FOR_SLOT,
+    RARITY: RARITY, BONE_FOR_SLOT: BONE_FOR_SLOT, BONE_CANDIDATES: BONE_CANDIDATES,
+    SLOT_ROT: SLOT_ROT,
     buildCatalogue: buildCatalogue, createGearSystem: createGearSystem,
     findBone: findBone, normName: normName
   };

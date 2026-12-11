@@ -15,8 +15,8 @@
   };
 
   var UNIT_MODEL = {
-    villager: "Barbarian", spearman: "Knight", archer: "Rogue_Hooded",
-    knight: "Knight", chieftain: "Barbarian", champion: "Knight", paladin: "Knight"
+    villager: "Farmer", spearman: "Soldier", archer: "AdventurerW",
+    knight: "AdventurerM", chieftain: "King", champion: "Medieval", paladin: "Witch"
   };
 
   var UNIT_STATS = {
@@ -115,7 +115,7 @@
     scene.add(rimRing);
 
     var loader = new global.GLTFLoader();
-    loader.load("assets/chars/" + modelName + ".glb", function (gltf) {
+    loader.load("assets/chars2/" + modelName + ".glb", function (gltf) {
       var root = gltf.scene;
       var bb = new T.Box3().setFromObject(root);
       var size = new T.Vector3(); bb.getSize(size);
@@ -140,6 +140,8 @@
         var idle = gltf.animations.filter(function (c) { return /idle/i.test(c.name); })[0]
                    || gltf.animations[0];
         if (idle) S.mixer.clipAction(idle).play();
+      } else {
+        setupProcIdle(root);
       }
 
       if (onReady) onReady(root);
@@ -151,11 +153,42 @@
     function tick() {
       S.raf = requestAnimationFrame(tick);
       var dt = S.clock.getDelta();
-      if (S.mixer) S.mixer.update(dt);
+      if (S.mixer) { if (!S.freeze) S.mixer.update(dt); }
+      else if (!S.freeze) updateProcIdle(dt);
       if (S.root && !S.freeze) S.root.rotation.y += dt * 0.45;
       renderer.render(scene, camera);
     }
     tick();
+  }
+
+  /* The Quaternius modular rigs ship no animation clips, so the sheet gives
+     them a quiet breathing idle by easing a few bones. Enough that the model
+     reads as alive rather than frozen. */
+  function setupProcIdle(root) {
+    var want = { Chest: 1, Head: 1, "UpperArm.L": 1, "UpperArm.R": 1, Hips: 1 };
+    S.proc = [];
+    root.traverse(function (o) {
+      if (o.name && want[o.name] && o.isBone) {
+        S.proc.push({ b: o, rx: o.rotation.x, ry: o.rotation.y, rz: o.rotation.z,
+                      p: Math.random() * Math.PI * 2, a: 0.5 + Math.random() * 0.5 });
+      }
+    });
+    S.procT = 0;
+  }
+
+  function updateProcIdle(dt) {
+    if (!S.proc || !S.proc.length) return;
+    S.procT += dt;
+    var t = S.procT;
+    for (var i = 0; i < S.proc.length; i++) {
+      var p = S.proc[i];
+      var s = Math.sin(t * 1.15 + p.p);
+      var s2 = Math.sin(t * 0.62 + p.p);
+      if (p.b.name === "Chest") { p.b.rotation.x = p.rx + s * 0.020; p.b.rotation.z = p.rz + s2 * 0.012; }
+      else if (p.b.name === "Head") { p.b.rotation.y = p.ry + s2 * 0.085; p.b.rotation.x = p.rx + s * 0.018; }
+      else if (p.b.name === "Hips") { p.b.rotation.y = p.ry + s2 * 0.016; }
+      else { p.b.rotation.x = p.rx + s * 0.030 * p.a; p.b.rotation.z = p.rz + s * 0.022 * p.a; }
+    }
   }
 
   function sizeStage() {

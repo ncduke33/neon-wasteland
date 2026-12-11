@@ -511,9 +511,18 @@
 
   /* ---------- KayKit adventurer models replace the box-built people ---------- */
   var CHAR_MODELS = {};
+  /* Quaternius Ultimate Modular Men/Women (CC0). Human 7-head proportions
+     instead of the chunky 4-head KayKit build, and enough distinct outfits
+     that every unit type reads as its own character instead of four of them
+     sharing one Knight model. Each entry is a list so a type can vary. */
   var CHAR_FILES = {
-    villager: "Barbarian", spearman: "Knight", archer: "Rogue_Hooded",
-    knight: "Knight", chieftain: "Barbarian", champion: "Knight", paladin: "Knight"
+    villager:  ["Farmer", "WorkerW"],
+    spearman:  ["Soldier", "AdventurerM"],
+    archer:    ["AdventurerW", "Witch"],
+    knight:    ["AdventurerM", "Medieval"],
+    chieftain: ["King"],
+    champion:  ["Medieval", "AdventurerM"],
+    paladin:   ["Witch", "Medieval"]
   };
   var charsAsked = false;
 
@@ -529,8 +538,18 @@
     return root;
   }
 
+  function pickChar(unitType) {
+    var list = CHAR_FILES[unitType];
+    if (!list) return null;
+    if (typeof list === "string") list = [list];
+    var have = [];
+    for (var i = 0; i < list.length; i++) if (CHAR_MODELS[list[i]]) have.push(list[i]);
+    if (!have.length) return null;
+    return have[Math.floor(Math.random() * have.length)];
+  }
+
   function applyCharModel(g, unitType) {
-    var key = CHAR_FILES[unitType];
+    var key = pickChar(unitType);
     var src = key ? CHAR_MODELS[key] : null;
     if (!src || !g || g.userData.charSwapped) return false;
     /* drop the procedural body, keep the team light pool under the unit */
@@ -561,11 +580,12 @@
     var GL = window.GLTFLoader;
     if (!GL) { if (window.console) console.warn("char loader unavailable"); return; }
     var loader = new GL();
-    var names = ["Knight", "Barbarian", "Rogue_Hooded"];
+    var names = ["Farmer", "WorkerW", "Soldier", "AdventurerM", "AdventurerW",
+                 "Witch", "King", "Medieval"];
     var left = names.length;
     function done() { if (--left === 0) applyAllCharModels(); }
     names.forEach(function (nm) {
-      loader.load("assets/chars/" + nm + ".glb", function (gltf) {
+      loader.load("assets/chars2/" + nm + ".glb", function (gltf) {
         CHAR_MODELS[nm] = gltf.scene;
         done();
       }, undefined, function (err) {
