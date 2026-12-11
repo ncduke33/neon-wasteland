@@ -42,7 +42,7 @@
       colour: "#d9763a", blurb: "Two-handed war hammer. Hits hard, takes hits harder.",
       attrs: { str: 14, agi: 8, sta: 14, int: 2, spi: 4 },
       base: { hp: 120, mp: 20 },
-      skills: ["smash", "warcry", "whirl"]
+      skills: ["smash", "warcry", "whirl"], atkClip: "2H_Melee_Attack_Chop"
     },
     {
       id: "knight", name: "Seraphine", cls: "Knight", role: "Tank",
@@ -50,7 +50,7 @@
       colour: "#4f8cff", blurb: "Shield wall. Draws fire so the squad survives.",
       attrs: { str: 11, agi: 5, sta: 16, int: 4, spi: 8 },
       base: { hp: 140, mp: 24 },
-      skills: ["bash", "guard", "rally"]
+      skills: ["bash", "guard", "rally"], atkClip: "1H_Melee_Attack_Slice_Diagonal"
     },
     {
       id: "mage", name: "Veyla", cls: "Mage", role: "Caster",
@@ -58,22 +58,22 @@
       colour: "#b266ff", blurb: "Glass cannon. Burns whole rooms, folds if touched.",
       attrs: { str: 3, agi: 7, sta: 7, int: 16, spi: 11 },
       base: { hp: 80, mp: 70 },
-      skills: ["firebolt", "frost", "heal"]
+      skills: ["firebolt", "frost", "heal"], atkClip: "Throw"
     }
   ];
 
   /* ---------- skills ---------- */
   /* kind: dmg | aoe | heal | buff | guard.  clip = KayKit animation. */
   var SKILLS = {
-    smash:    { name: "Hammer Smash", kind: "dmg",  cost: 0,  pow: 1.5, clip: "2H_Melee_Attack_Chop",  desc: "A crushing overhead blow." },
-    warcry:   { name: "War Cry",      kind: "buff", cost: 8,  stat: "atk", amt: 0.30, turns: 3, clip: "Cheer", desc: "+30% attack for 3 turns." },
-    whirl:    { name: "Whirlwind",    kind: "aoe",  cost: 14, pow: 0.9, clip: "2H_Melee_Attack_Slice", desc: "Hits every enemy." },
-    bash:     { name: "Shield Bash",  kind: "dmg",  cost: 0,  pow: 1.0, clip: "1H_Melee_Attack_Chop",  desc: "Stuns nothing yet, but it stings." },
-    guard:    { name: "Guard",        kind: "guard",cost: 6,  amt: 0.55, turns: 2, clip: "Block", desc: "Take 55% less damage for 2 turns." },
+    smash:    { name: "Hammer Smash", kind: "dmg",  cost: 0,  pow: 1.5, clip: "2H_Melee_Attack_Spin",  desc: "A crushing overhead blow." },
+    warcry:   { name: "War Cry",      kind: "buff", cost: 8,  stat: "atk", amt: 0.30, turns: 3, clip: "2H_Ranged_Aiming", desc: "+30% attack for 3 turns." },
+    whirl:    { name: "Whirlwind",    kind: "aoe",  cost: 14, pow: 0.9, clip: "2H_Melee_Attack_Spinning", desc: "Hits every enemy." },
+    bash:     { name: "Shield Bash",  kind: "dmg",  cost: 0,  pow: 1.0, clip: "1H_Melee_Attack_Stab",  desc: "Stuns nothing yet, but it stings." },
+    guard:    { name: "Guard",        kind: "guard",cost: 6,  amt: 0.55, turns: 2, clip: "Blocking", desc: "Take 55% less damage for 2 turns." },
     rally:    { name: "Rally",        kind: "buff", cost: 10, stat: "def", amt: 0.30, turns: 3, clip: "Cheer", desc: "+30% defence for 3 turns." },
     firebolt: { name: "Firebolt",     kind: "dmg",  cost: 8,  pow: 1.9, clip: "Spellcast_Shoot",      desc: "A bolt of flame.", magic: true },
-    frost:    { name: "Frost Nova",   kind: "aoe",  cost: 18, pow: 1.0, clip: "Spellcast_Raise",      desc: "Ice on every enemy.", magic: true },
-    heal:     { name: "Mend",         kind: "heal", cost: 12, pow: 1.4, clip: "Spellcast_Long",       desc: "Restores one ally." }
+    frost:    { name: "Frost Nova",   kind: "aoe",  cost: 18, pow: 1.0, clip: "Spellcasting",      desc: "Ice on every enemy.", magic: true },
+    heal:     { name: "Mend",         kind: "heal", cost: 12, pow: 1.4, clip: "Spellcast_Raise",       desc: "Restores one ally." }
   };
 
   /* ---------- gear ---------- */

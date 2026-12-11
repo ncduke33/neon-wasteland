@@ -171,7 +171,7 @@
   function act(B, skillId, targetId) {
     var a = actor(B); if (!a || B.over) return [];
     var evs = [];
-    var sk = skillId === "attack" ? { name: "Attack", kind: "dmg", cost: 0, pow: 1.0, clip: a.hammer ? "2H_Melee_Attack_Chop" : "1H_Melee_Attack_Chop" } : D.SKILLS[skillId];
+    var sk = skillId === "attack" ? { name: "Attack", kind: "dmg", cost: 0, pow: 1.0, clip: (D.HEROES.filter(function(h){return h.id===a.id;})[0]||{}).atkClip || "1H_Melee_Attack_Chop" } : D.SKILLS[skillId];
     if (!sk) return [];
     if (a.mp < sk.cost) return [{ type: "nomp" }];
     a.mp -= sk.cost;
