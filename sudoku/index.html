@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#07071a">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
 <title>NEON RX — 3D SUDOKU</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -357,6 +359,7 @@
   var THREE = window.THREE;
   var renderer, scene, camera, boardRoot, pillGroup, ready = false;
   var cellMeshes = [], numMeshes = [], digitTex = {}, rowGlow = [];
+  var gridLines = [], glowPlates = [];
   var camAngle = 0, camTilt = 0.86;
 
   function digitTexture(d) {
@@ -381,27 +384,90 @@
     return t;
   }
 
+  /* ---------------- neon particles, burst on every cleared row ---------------- */
+  var particles = null, pVel = [], pLife = [];
+
+  function initParticles() {
+    var MAXP = 260;
+    var geo = new THREE.BufferGeometry();
+    var pos = new Float32Array(MAXP * 3);
+    var col = new Float32Array(MAXP * 3);
+    for (var i = 0; i < MAXP; i++) { pos[i * 3 + 1] = -999; }
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    particles = new THREE.Points(geo, new THREE.PointsMaterial({
+      size: 0.17, vertexColors: true, transparent: true, opacity: 0.95,
+      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+    }));
+    particles.frustumCulled = false;
+    scene.add(particles);
+    for (var k = 0; k < MAXP; k++) { pVel.push(new THREE.Vector3()); pLife.push(0); }
+  }
+
+  function burstRow(l, r, hex) {
+    if (!particles) return;
+    var pos = particles.geometry.attributes.position.array;
+    var col = particles.geometry.attributes.color.array;
+    var c3 = new THREE.Color(hex);
+    var used = 0;
+    for (var i = 0; i < pLife.length && used < 72; i++) {
+      if (pLife[i] > 0) continue;
+      pos[i * 3] = ((used % N) - 4) + (Math.random() - 0.5) * 0.55;
+      pos[i * 3 + 1] = slabY(l) + 0.30;
+      pos[i * 3 + 2] = (r - 4) + (Math.random() - 0.5) * 0.55;
+      col[i * 3] = c3.r; col[i * 3 + 1] = c3.g; col[i * 3 + 2] = c3.b;
+      pVel[i].set((Math.random() - 0.5) * 3.4, 2.2 + Math.random() * 3.6, (Math.random() - 0.5) * 3.4);
+      pLife[i] = 0.70 + Math.random() * 0.55;
+      used++;
+    }
+    particles.geometry.attributes.position.needsUpdate = true;
+    particles.geometry.attributes.color.needsUpdate = true;
+  }
+
+  function updateParticles(dt) {
+    if (!particles) return;
+    var pos = particles.geometry.attributes.position.array;
+    var any = false;
+    for (var i = 0; i < pLife.length; i++) {
+      if (pLife[i] <= 0) continue;
+      pLife[i] -= dt;
+      if (pLife[i] <= 0) { pos[i * 3 + 1] = -999; any = true; continue; }
+      pVel[i].y -= 9.0 * dt;
+      pos[i * 3] += pVel[i].x * dt;
+      pos[i * 3 + 1] += pVel[i].y * dt;
+      pos[i * 3 + 2] += pVel[i].z * dt;
+      any = true;
+    }
+    if (any) particles.geometry.attributes.position.needsUpdate = true;
+  }
+
   function init3d() {
     var canvas = document.getElementById("c3d");
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    renderer.setClearColor(0x07071a, 1);
+    renderer.setClearColor(0x05050f, 1);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
 
     scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0x07071a, 26, 46);
 
     camera = new THREE.PerspectiveCamera(34, 1, 0.1, 200);
 
-    scene.add(new THREE.AmbientLight(0x8a8ad0, 0.85));
-    var key = new THREE.DirectionalLight(0xffffff, 0.9);
+    scene.add(new THREE.HemisphereLight(0x9aa8ff, 0x120a24, 0.72));
+    scene.add(new THREE.AmbientLight(0x6f76c8, 0.40));
+    var key = new THREE.DirectionalLight(0xffffff, 1.20);
     key.position.set(-8, 16, 10);
     scene.add(key);
-    var rim = new THREE.DirectionalLight(0x4de2ff, 0.7);
+    var rim = new THREE.DirectionalLight(0x4de2ff, 1.05);
     rim.position.set(10, 6, -12);
     scene.add(rim);
-    var warm = new THREE.PointLight(0xff5db1, 0.9, 40, 2);
+    var warm = new THREE.PointLight(0xff5db1, 1.55, 46, 2);
     warm.position.set(0, 8, 6);
     scene.add(warm);
+    var under = new THREE.PointLight(0x4de2ff, 0.90, 30, 2);
+    under.position.set(0, -3.5, 2);
+    scene.add(under);
 
     boardRoot = new THREE.Group();
     scene.add(boardRoot);
@@ -413,7 +479,10 @@
       for (var r = 0; r < N; r++) {
         cellMeshes[l].push([]); numMeshes[l].push([]); rowGlow[l].push([]);
         for (var c = 0; c < N; c++) {
-          var m = new THREE.Mesh(cellGeo, new THREE.MeshLambertMaterial({ color: 0x1b1b46 }));
+          var m = new THREE.Mesh(cellGeo, new THREE.MeshStandardMaterial({
+            color: 0x1b1b46, metalness: 0.42, roughness: 0.38,
+            emissive: 0x101034, emissiveIntensity: 0.55
+          }));
           m.position.set(c - 4, l * 1.55, r - 4);
           boardRoot.add(m);
           cellMeshes[l][r].push(m);
@@ -427,8 +496,36 @@
         }
       }
     }
+    /* neon grid lines on every slab, plus an additive underglow plate */
+    for (var gl = 0; gl < SLABS; gl++) {
+      var pts = [];
+      for (var gi = 0; gi <= N; gi++) {
+        var o = gi - 4.5;
+        pts.push(new THREE.Vector3(o, 0, -4.5), new THREE.Vector3(o, 0, 4.5));
+        pts.push(new THREE.Vector3(-4.5, 0, o), new THREE.Vector3(4.5, 0, o));
+      }
+      var ggeo = new THREE.BufferGeometry().setFromPoints(pts);
+      var lines = new THREE.LineSegments(ggeo, new THREE.LineBasicMaterial({
+        color: 0x4de2ff, transparent: true, opacity: 0.30
+      }));
+      lines.position.y = 0.09;
+      gridLines.push(lines);
+      boardRoot.add(lines);
+
+      var plate = new THREE.Mesh(
+        new THREE.PlaneGeometry(10.6, 10.6),
+        new THREE.MeshBasicMaterial({ color: 0x2b1f5e, transparent: true, opacity: 0.42,
+          blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      plate.rotation.x = -Math.PI / 2;
+      plate.position.y = -0.16;
+      glowPlates.push(plate);
+      boardRoot.add(plate);
+    }
+
     pillGroup = new THREE.Group();
     boardRoot.add(pillGroup);
+    initParticles();
     ready = true;
     resize();
   }
@@ -442,7 +539,8 @@
     var baseY = slabY(p.l) + Math.max(1.4, (9 - row) * 0.55);
     for (var i = 0; i < 2; i++) {
       var box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.34, 0.8),
-        new THREE.MeshLambertMaterial({ color: colors[i], emissive: colors[i], emissiveIntensity: 0.45 }));
+        new THREE.MeshStandardMaterial({ color: colors[i], emissive: colors[i],
+          emissiveIntensity: 0.78, metalness: 0.35, roughness: 0.28 }));
       box.position.set(p.c - 4, baseY + (1 - i) * 0.46, row - 4);
       pillGroup.add(box);
       var num = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62),
@@ -491,6 +589,10 @@
       } else {
         num.visible = false;
       }
+    }
+    for (var gl2 = 0; gl2 < SLABS; gl2++) {
+      if (gridLines[gl2]) gridLines[gl2].position.y = slabY(gl2) + 0.09;
+      if (glowPlates[gl2]) glowPlates[gl2].position.y = slabY(gl2) - 0.16;
     }
     if (G.pill) {
       var sp = spotFor(G.pill.l, G.pill.c);
@@ -615,6 +717,7 @@
 
   /* brief white flash across a cleared row */
   function flashRow(l, r) {
+    burstRow(l, r, 0xeafcff);
     for (var c = 0; c < N; c++) {
       var mesh = cellMeshes[l][r][c];
       if (!mesh) continue;
@@ -773,6 +876,7 @@
     /* near top-down so the grid reads square instead of squashed */
     camera.position.set(Math.sin(camAngle) * 2.4, 18.2, Math.cos(camAngle) * 2.0 + 5.2);
     camera.lookAt(0, 3.35, 0);
+    updateParticles(dt);
     renderer.render(scene, camera);
   }
 
@@ -850,7 +954,20 @@
 
   document.getElementById("oBtn").onclick = start;
 
-  window.NRX = { get G() { return G; }, rowFits: rowFits, lowestValidRow: lowestValidRow };
+  window.NRX = {
+    get G() { return G; },
+    rowFits: rowFits,
+    lowestValidRow: lowestValidRow,
+    gridLines: function () { return gridLines; },
+    glowPlates: function () { return glowPlates; },
+    particles: function () { return particles; },
+    liveParticles: function () { var n = 0; for (var i = 0; i < pLife.length; i++) if (pLife[i] > 0) n++; return n; },
+    burst: function (l, r) { burstRow(l, r, 0xeafcff); return true; },
+    renderer: function () { return renderer; },
+    scene: function () { return scene; },
+    cellMaterial: function () { return cellMeshes[0][0][0].material; },
+    slabs: function () { return SLABS; }
+  };
   window.addEventListener("resize", resize);
 
   function boot() {
