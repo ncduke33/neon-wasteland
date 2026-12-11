@@ -97,6 +97,37 @@
      Every build() returns an Object3D centred on its own origin.  mount holds
      the local offset and euler used when parenting to the bone.
      ========================================================================== */
+  /* ==========================================================================
+     ITEM META
+     The inspection panel Blair asked for (Wildrunner Boots reference) shows an
+     item level, a star rating, a power score and two stat groups, so every
+     piece needs numbers behind it. Kept in one table rather than sprinkled
+     through the builders so it can be rebalanced without touching geometry.
+     base = the big "Base Stats" lines, subs = the smaller sub-stat lines.
+     ========================================================================== */
+  var META = {
+    arming_sword:    { level: 12, stars: 2, score: 148, base: [["Attack", 34]],                      subs: [["Attack", 12], ["Crit Damage", "2.8%"]] },
+    war_axe:         { level: 18, stars: 3, score: 236, base: [["Attack", 52]],                      subs: [["Attack", 18], ["Crit Damage", "3.4%"]] },
+    war_spear:       { level: 16, stars: 3, score: 210, base: [["Attack", 46], ["Speed", 8]],        subs: [["Attack", 15], ["Crit Damage", "2.1%"]] },
+    kite_shield:     { level: 15, stars: 3, score: 198, base: [["Defense", 44]],                     subs: [["Defense", 16], ["HP", 60]] },
+    round_buckler:   { level: 10, stars: 2, score: 132, base: [["Defense", 30], ["Speed", 6]],       subs: [["Defense", 11]] },
+    great_helm:      { level: 20, stars: 4, score: 274, base: [["Defense", 58]],                     subs: [["HP", 90], ["Defense", 19]] },
+    hood:            { level: 8,  stars: 2, score: 118, base: [["Speed", 12], ["Defense", 18]],      subs: [["Speed", 7]] },
+    plate_cuirass:   { level: 22, stars: 4, score: 302, base: [["Defense", 70], ["HP", 120]],        subs: [["Defense", 24], ["HP", 150]] },
+    leather_jerkin:  { level: 11, stars: 2, score: 140, base: [["Defense", 26], ["Speed", 9]],       subs: [["Speed", 6]] },
+    steel_pauldrons: { level: 17, stars: 3, score: 224, base: [["Defense", 48]],                     subs: [["HP", 80], ["Defense", 14]] },
+    fur_mantle:      { level: 13, stars: 2, score: 160, base: [["HP", 110], ["Defense", 22]],        subs: [["HP", 95]] },
+    sword_belt:      { level: 9,  stars: 2, score: 124, base: [["Attack", 22], ["Defense", 14]],     subs: [["Attack", 9]] },
+    war_pouch:       { level: 7,  stars: 1, score: 96,  base: [["Speed", 8], ["HP", 40]],            subs: [["Speed", 5]] }
+  };
+
+  function attachMeta(item) {
+    var m = META[item.id] || { level: 1, stars: 1, score: 100, base: [], subs: [] };
+    item.level = m.level; item.stars = m.stars; item.score = m.score;
+    item.base = m.base; item.subs = m.subs;
+    return item;
+  }
+
   function buildCatalogue(T) {
     var steel = mat(T, 0xb8c0c8, 0.32, 0.92);
     var darkSteel = mat(T, 0x6e7780, 0.42, 0.9);
@@ -314,7 +345,7 @@
           return g;
         }
       }
-    ];
+    ].map(attachMeta);
   }
 
   /* ==========================================================================
@@ -410,7 +441,7 @@
   global.CFGear = {
     SLOTS: SLOTS, SLOT_LABEL: SLOT_LABEL, SLOT_ICON: SLOT_ICON,
     RARITY: RARITY, BONE_FOR_SLOT: BONE_FOR_SLOT, BONE_CANDIDATES: BONE_CANDIDATES,
-    SLOT_ROT: SLOT_ROT,
+    SLOT_ROT: SLOT_ROT, META: META,
     buildCatalogue: buildCatalogue, createGearSystem: createGearSystem,
     findBone: findBone, normName: normName
   };

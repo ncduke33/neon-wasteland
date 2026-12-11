@@ -34,7 +34,7 @@
   var S = {
     open: false, unitType: null, gear: null, root: null,
     renderer: null, scene: null, camera: null, mixer: null,
-    clock: null, raf: 0, el: null, picker: null, selSlot: null,
+    clock: null, raf: 0, el: null, picker: null, selSlot: null, viewSlot: "weapon",
     canvas: null
   };
 
@@ -200,6 +200,115 @@
   }
 
   /* -------------------------------------------------------------- the UI */
+  /* ------------------------------------------------------------------------
+     ITEM INSPECTOR
+     Blair sent a Wildrunner Boots screen and said "I want this type of UI too".
+     The pattern: the equipped piece gets its own card showing the item level, a
+     power score, the big base stats, a star rating and the smaller sub stats.
+     The reference puts a padlock in the top-right corner; we have no locked
+     items, so that corner carries the rarity chip instead. Same visual weight,
+     true information rather than a decorative padlock.
+     ------------------------------------------------------------------------ */
+  var RARITY_COLOUR = {
+    common: "#9aa3ab", uncommon: "#5fc98a", rare: "#4fa3e3",
+    epic: "#a56ff0", legendary: "#f0a93f"
+  };
+
+  function stars(n, total) {
+    var wrap = el("div", { display: "flex", gap: "2px", marginTop: "6px" });
+    for (var i = 0; i < (total || 5); i++) {
+      wrap.appendChild(el("span", {
+        color: i < n ? "#ffcf4a" : "#3a3226", fontSize: "12px", lineHeight: "1"
+      }, "\u2605"));
+    }
+    return wrap;
+  }
+
+  function statLine(label, value, colour, bold) {
+    var row = el("div", { display: "flex", justifyContent: "space-between", alignItems: "baseline",
+      gap: "10px", marginTop: "3px" });
+    row.appendChild(el("span", {
+      color: "#9b8b72", font: (bold ? "700 9px" : "600 9px") + " -apple-system,system-ui,sans-serif",
+      letterSpacing: "0.6px"
+    }, label));
+    row.appendChild(el("span", {
+      color: colour || "#ffe9a8", font: (bold ? "800 11px" : "700 10px") + " -apple-system,system-ui,sans-serif"
+    }, value));
+    return row;
+  }
+
+  function findItem(slot) {
+    if (!S.gear) return null;
+    var id = S.gear.state()[slot];
+    if (!id) return null;
+    var list = S.gear.itemsForSlot(slot);
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function renderItem(slot) {
+    if (!S.el) return;
+    var box = S.el.querySelector("#cfSheetItem");
+    if (!box) return;
+    box.innerHTML = "";
+    slot = slot || S.viewSlot;
+
+    var item = findItem(slot);
+    if (!item) {
+      box.appendChild(el("div", {
+        color: "#6d6151", font: "700 9px -apple-system,system-ui,sans-serif",
+        letterSpacing: "1.3px", textAlign: "center", padding: "10px 0"
+      }, (slot || "SLOT").toUpperCase() + " IS EMPTY \u00B7 TAP TO EQUIP"));
+      return;
+    }
+
+    /* top row: label + rarity chip in the padlock corner */
+    var top = el("div", { display: "flex", justifyContent: "space-between", alignItems: "center" });
+    top.appendChild(el("span", {
+      color: "#7d6f59", font: "700 8px -apple-system,system-ui,sans-serif", letterSpacing: "1.4px"
+    }, "EQUIPPED"));
+    var rc = RARITY_COLOUR[item.rarity] || "#9aa3ab";
+    top.appendChild(el("span", {
+      color: rc, font: "800 8px -apple-system,system-ui,sans-serif", letterSpacing: "1.1px",
+      border: "1px solid " + rc, borderRadius: "7px", padding: "2px 6px"
+    }, String(item.rarity || "").toUpperCase()));
+    box.appendChild(top);
+
+    /* name + level */
+    var nm = el("div", { display: "flex", justifyContent: "space-between", alignItems: "baseline",
+      gap: "8px", marginTop: "4px" });
+    nm.appendChild(el("span", {
+      color: "#ffe9a8", font: "800 13px -apple-system,system-ui,sans-serif"
+    }, item.name));
+    nm.appendChild(el("span", {
+      color: "#9b8b72", font: "800 9px -apple-system,system-ui,sans-serif", letterSpacing: "0.8px"
+    }, "LV" + item.level));
+    box.appendChild(nm);
+
+    /* score */
+    var sc = el("div", { display: "flex", alignItems: "baseline", gap: "6px", marginTop: "4px" });
+    sc.appendChild(el("span", { color: "#7d6f59", font: "700 8px -apple-system,system-ui,sans-serif",
+      letterSpacing: "1.2px" }, "SCORE"));
+    sc.appendChild(el("span", { color: "#8ff0b4", font: "800 14px -apple-system,system-ui,sans-serif" },
+      String(item.score)));
+    box.appendChild(sc);
+
+    box.appendChild(stars(item.stars, 5));
+
+    /* base stats then subs */
+    box.appendChild(el("div", { color: "#7d6f59", font: "700 8px -apple-system,system-ui,sans-serif",
+      letterSpacing: "1.3px", marginTop: "8px" }, "BASE STATS"));
+    (item.base || []).forEach(function (b) { box.appendChild(statLine(b[0], "+" + b[1], "#ffe9a8", true)); });
+
+    if ((item.subs || []).length) {
+      box.appendChild(el("div", { height: "1px", background: "#2c2419", margin: "7px 0 5px" }));
+      item.subs.forEach(function (b) {
+        var v = (typeof b[1] === "number") ? "+" + b[1] : b[1];
+        box.appendChild(statLine(b[0], v, "#8fc9f0", false));
+      });
+    }
+  }
+
   function slotButton(slot) {
     var equipped = S.gear.state()[slot];
     var item = equipped ? S.gear.byId[equipped] : null;
@@ -220,11 +329,12 @@
     var nm = el("div", { fontSize: "10px", lineHeight: "1.2" },
       item ? item.name : "Empty");
     b.appendChild(head); b.appendChild(lab); b.appendChild(nm);
-    b.onclick = function () { openPicker(slot); };
+    b.onclick = function () { S.viewSlot = slot; renderItem(slot); openPicker(slot); };
     return b;
   }
 
   function refreshSlots() {
+    renderItem(S.viewSlot);
     if (!S.el) return;
     var left = S.el.querySelector("#cfSheetLeft");
     var right = S.el.querySelector("#cfSheetRight");
@@ -386,6 +496,14 @@
       flex: "0 0 auto", padding: "8px 14px 16px", zIndex: "11",
       borderTop: "1px solid #2c2419", background: "rgba(12,10,7,0.72)"
     });
+    var itemBox = el("div", {
+      id: "cfSheetItem", maxWidth: "360px", margin: "0 auto 8px",
+      padding: "8px 11px 9px", borderRadius: "11px",
+      background: "linear-gradient(180deg, rgba(46,36,24,0.96), rgba(26,20,13,0.96))",
+      border: "1px solid #4a3d2c", boxShadow: "0 6px 18px rgba(0,0,0,0.45)"
+    });
+    foot.appendChild(itemBox);
+
     var grid = el("div", { display: "flex", justifyContent: "space-between", gap: "6px" });
     [["HP", st.hp], ["ATK", st.atk], ["DEF", st.def], ["SPD", st.spd]].forEach(function (p) {
       var cell = el("div", { flex: "1 1 0", textAlign: "center" });
@@ -419,6 +537,7 @@
     model: function () { return S.root; }, gearSystem: function () { return S.gear; },
     freeze: function (v) { S.freeze = v !== false; },
     refresh: function () { refreshSlots(); },
+    inspect: function (slot) { S.viewSlot = slot; renderItem(slot); },
     state: function () { return S.gear ? S.gear.state() : null; },
     attached: function () { return S.gear ? S.gear.attached : null; },
     root: function () { return S.root; } };
