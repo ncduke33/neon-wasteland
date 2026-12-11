@@ -765,7 +765,13 @@
     ph_fern_02: "../assets/photo3d/fern_02.gltf",
     ph_grass_bermuda: "../assets/photo3d/grass_bermuda_01.gltf",
     ph_grass_medium: "../assets/photo3d/grass_medium_02.gltf",
-    ph_flower_ursinia: "../assets/photo3d/flower_ursinia.gltf"
+    ph_flower_ursinia: "../assets/photo3d/flower_ursinia.gltf",
+    ph_crate_01: "../assets/photo3d/wooden_crate_01.gltf",
+    ph_crate_02: "../assets/photo3d/wooden_crate_02.gltf",
+    ph_barrel_wine: "../assets/photo3d/wine_barrel_01.gltf",
+    ph_barrel_02: "../assets/photo3d/Barrel_02.gltf",
+    ph_planter_box: "../assets/photo3d/planter_box_01.gltf",
+    ph_wheel: "../assets/photo3d/spinning_wheel_01.gltf"
   };
 
   function loadPhotoNature() {
@@ -796,7 +802,7 @@
       props: natureGroup ? natureGroup.children.length : 0,
       dressHidden: dressGroup ? !dressGroup.visible : null
     };
-    stamp("BUILD 22 · MODELS 21/21 · PHOTO " + loaded + "/11 · PROPS " +
+    stamp("BUILD 23 · MODELS 21/21 · PHOTO " + loaded + "/17 · PROPS " +
           (natureGroup ? natureGroup.children.length : 0) + " · ANIMALS " + animals.length);
   }
 
@@ -837,6 +843,22 @@
         if (CF.waterAt && CF.waterAt(Math.round(x / TILEW), Math.round(z / TILEW))) continue;
         m = placeModel(ROCKS[Math.floor(rnd() * ROCKS.length)], x, z, 1.1 + rnd() * 2.2, rnd() * 6.28);
         if (m) natureGroup.add(m);
+      }
+    }
+    /* real village props clustered around the buildings */
+    var VILLAGE = PHOTO ? ["ph_crate_01", "ph_crate_02", "ph_barrel_wine", "ph_barrel_02",
+      "ph_planter_box", "ph_wheel"] : [];
+    if (VILLAGE.length && CF.G && CF.G.ents) {
+      for (var bi = 0; bi < CF.G.ents.length; bi++) {
+        var be = CF.G.ents[bi];
+        if (be.kind !== "building") continue;
+        for (var q = 0; q < 6; q++) {
+          if (rnd() > 0.62) continue;
+          var ang = rnd() * 6.28, rad = 1.4 + rnd() * 2.6;
+          var px = be.x + Math.cos(ang) * rad, pz = be.y + Math.sin(ang) * rad;
+          var pm = placeModel(VILLAGE[Math.floor(rnd() * VILLAGE.length)], px, pz, 0.85 + rnd() * 0.65, rnd() * 6.28);
+          if (pm) natureGroup.add(pm);
+        }
       }
     }
     /* dense wildflower drifts in purple, white and gold, like the reference */

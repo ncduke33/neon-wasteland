@@ -1,0 +1,50 @@
+{
+ "wooden_crate_01": {
+  "res": "1k",
+  "bytes": 2277087
+ },
+ "wooden_crate_02": {
+  "res": "1k",
+  "bytes": 2236220
+ },
+ "wine_barrel_01": {
+  "res": "1k",
+  "bytes": 924683
+ },
+ "Barrel_02": {
+  "res": "1k",
+  "bytes": 421518
+ },
+ "planter_box_01": {
+  "res": "1k",
+  "bytes": 2339417
+ },
+ "spinning_wheel_01": {
+  "res": "1k",
+  "bytes": 2125427
+ },
+ "old_military_crate": {
+  "res": "1k",
+  "bytes": 2495423
+ },
+ "plastic_crate_02": {
+  "res": "1k",
+  "bytes": 1838779
+ },
+ "medical_box": {
+  "res": "1k",
+  "bytes": 1975384
+ },
+ "old_tyre": {
+  "res": "1k",
+  "bytes": 2237203
+ },
+ "utility_box_01": {
+  "res": "1k",
+  "bytes": 1977061
+ },
+ "covered_car": {
+  "res": "1k",
+  "bytes": 2349276
+ }
+}

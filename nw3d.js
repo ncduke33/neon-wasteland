@@ -1300,7 +1300,13 @@
     barrel_a: "assets/photo3d/barrel_03.gltf",
     barrel_b: "assets/photo3d/Barrel_01.gltf",
     crate: "assets/photo3d/ammo_box.gltf",
-    pot: "assets/photo3d/ceramic_pot.gltf"
+    pot: "assets/photo3d/ceramic_pot.gltf",
+    mil_crate: "assets/photo3d/old_military_crate.gltf",
+    plastic_crate: "assets/photo3d/plastic_crate_02.gltf",
+    med_box: "assets/photo3d/medical_box.gltf",
+    tyre: "assets/photo3d/old_tyre.gltf",
+    utility_box: "assets/photo3d/utility_box_01.gltf",
+    wreck: "assets/photo3d/covered_car.gltf"
   };
   var PHOTO_MODELS = {};
   var photoSpots = [];
@@ -1324,7 +1330,8 @@
 
     var PLANT = ["shrub_a", "shrub_b", "shrub_c", "fern", "grass_a", "grass_b", "flower"];
     var ROCK = ["rock_a", "rock_b", "rock_c", "rock_d"];
-    var PROP = ["barrel_a", "barrel_b", "crate", "pot"];
+    var PROP = ["barrel_a", "barrel_b", "crate", "pot",
+      "mil_crate", "plastic_crate", "med_box", "tyre", "utility_box", "wreck"];
     var placed = 0;
 
     photoSpots.forEach(function (sp, i) {
@@ -1336,8 +1343,11 @@
       var g = md.root.clone(true);
       var target;
       if (sp.kind === "rock") target = 0.55 + Math.random() * 1.5;
-      else if (sp.kind === "prop") target = 0.5 + Math.random() * 0.5;
-      else target = 0.9 + Math.random() * 0.9;
+      else if (sp.kind === "prop") {
+        target = 0.5 + Math.random() * 0.5;
+        if (key === "wreck") target = 1.5 + Math.random() * 0.6;
+        else if (key === "tyre") target = 0.55 + Math.random() * 0.2;
+      } else target = 0.9 + Math.random() * 0.9;
 
       var sc = target / Math.max(md.h, 0.001);
       g.scale.setScalar(sc);
