@@ -230,7 +230,7 @@ const boot = async () => {
       await chain("https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js");
     }
   }
-  for (const f of ["cf-core.js?v=21", "cf-render.js?v=23", "cf-ui.js?v=21"]) {
+  for (const f of ["cf-core.js?v=21", "cf-render.js?v=23", "cf-ui.js?v=21", "cf-gear.js?v=1", "cf-sheet.js?v=4"]) {
     await chain(f);
   }
 };
