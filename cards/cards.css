@@ -101,6 +101,37 @@ html,body{
   filter:drop-shadow(0 6px 14px rgba(0,0,0,.75)) drop-shadow(0 0 16px var(--glow,transparent));
   opacity:.95;
 }
+
+/* the creature mark: the game-icons silhouette used as a mask so it can carry
+   a real gradient instead of reading as a flat white blob */
+.fc-art .glyph{
+  position:relative;z-index:3;
+  width:76%;height:76%;
+  background:linear-gradient(158deg,#ffffff 0%,var(--g1,#e8c98a) 42%,var(--g2,#8a6a3a) 100%);
+  -webkit-mask-image:var(--m);mask-image:var(--m);
+  -webkit-mask-size:contain;mask-size:contain;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  -webkit-mask-position:center;mask-position:center;
+  filter:drop-shadow(0 10px 18px rgba(0,0,0,.85))
+         drop-shadow(0 0 14px rgba(255,214,140,.35))
+         drop-shadow(0 0 30px rgba(255,180,80,.18));
+  transform:translateY(-4%);
+}
+
+/* warm spotlight pooling behind the creature */
+.fc-art .spot{
+  position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:radial-gradient(ellipse 46% 38% at 50% 40%,
+    rgba(255,232,178,.30) 0%, rgba(255,214,140,.10) 42%, transparent 72%);
+}
+
+/* contact shadow so the creature stands on something */
+.fc-art .floor{
+  position:absolute;left:50%;bottom:19%;z-index:2;pointer-events:none;
+  width:46%;height:9%;transform:translateX(-50%);
+  background:radial-gradient(ellipse at 50% 50%, rgba(0,0,0,.72) 0%, rgba(0,0,0,.28) 52%, transparent 78%);
+  filter:blur(2px);
+}
 .fc-art .photo{position:relative;z-index:2;width:100%;height:100%;object-fit:cover}
 
 /* cost: blue circle, top-left */

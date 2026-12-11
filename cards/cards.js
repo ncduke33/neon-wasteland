@@ -87,12 +87,15 @@
     opts = opts || {};
     var el = ELEMENT[card.element] || ELEMENT.Special;
     var icon = artFor(card);
+    var src = ICONS[icon] || "";
     var art = card.art
       ? '<img class="photo" src="' + esc(card.art) + '" alt="">'
-      : '<img src="' + esc(ICONS[icon] || "") + '" alt="">';
+      : '<div class="glyph" style="--m:url(\'' + src + '\');--g1:' + el.g + ';--g2:' + el.a + '"></div>';
     var bed = "radial-gradient(circle at 50% 34%," + el.a + " 0%," + el.b + " 76%)";
+    var floor = card.art ? "" : '<div class="floor"></div>';
     return '<div class="fc" data-r="' + (card.stars || 1) + '" data-id="' + esc(card.id) + '">' +
-      '<div class="fc-art"><div class="bed" style="--bed:' + bed + '"></div>' + art + '</div>' +
+      '<div class="fc-art"><div class="bed" style="--bed:' + bed + '"></div>' +
+      '<div class="spot"></div>' + floor + art + '</div>' +
       (opts.noFoil ? "" : '<div class="fc-foil"></div>') +
       '<div class="fc-cost">' + costOf(card) + '</div>' +
       '<div class="fc-power">' + (card.atk != null ? card.atk : "?") + '</div>' +
