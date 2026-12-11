@@ -537,6 +537,11 @@
     townRoot = new T.Group();
     scene.add(townRoot);
     fadeMeshes = [];
+    citySpots = [];
+    propSpots = [];
+    cityGroup = null;
+    propGroup = null;
+    cityParts = null;
     var Q = { bld: [], roof: [], kerb: [], walk: [], pole: [], lamp: [], planter: [], trunk: [], leaf: [], win: [], carBody: [], carTop: [], carGlass: [], carLamp: [], carWheel: [], walkLine: [], neonBox: [] };
 
     var groundMat = new T.MeshStandardMaterial({ color: 0xffffff, metalness: 0.02, roughness: 0.94 });
@@ -678,6 +683,9 @@
             /* local to world: x along building width, z along depth */
             function W(lx, lz) { return { x: bx + lx * cs + lz * sn, z: bz - lx * sn + lz * cs }; }
 
+            /* remember the lot so a real model can stand in for the box stack */
+            citySpots.push({ x: bx, z: bz, ry: ang, w: w, d: d, h: h });
+
             /* podium + main hull + two stepped upper tiers */
             Q.bld.push({ sx: w * 1.12, sy: 0.22, sz: d * 1.12, x: bx, y: 0.21, z: bz, ry: ang, c: 0x0d1318 });
             Q.bld.push({ sx: w, sy: h, sz: d, x: bx, y: h / 2 + 0.32, z: bz, ry: ang, c: hull });
@@ -774,6 +782,7 @@
           if (Math.hypot(base.x, base.z) < 4.4) return;
           Q.pole.push({ sx: 0.06, sy: 1.7, sz: 0.06, x: base.x, y: 0.85, z: base.z, c: 0x2b3438 });
           Q.lamp.push({ sx: 0.16, sy: 0.1, sz: 0.16, x: base.x, y: 1.72, z: base.z, c: 0xffc98a });
+          propSpots.push({ x: base.x, z: base.z, ry: Math.atan2(base.x, base.z) });
         });
       }
     });
@@ -809,6 +818,7 @@
       Q.leaf.push({ sx: 0.8, sy: 0.7, sz: 0.8, x: tx, y: 1.05, z: tz, c: 0x1f3b2c });
     }
 
+    var instancedParts = {};
     [["bld", G.box, { rough: 0.85, metal: 0.1, emissive: "self", ei: 0.34 }], ["roof", G.box, { rough: 0.6, metal: 0.3, emissive: 0x0a1013, ei: 0.3 }],
      ["walk", G.box, { rough: 0.9 }], ["kerb", G.box, { rough: 0.85 }], ["pole", G.cyl, { rough: 0.7 }],
      ["planter", G.box, { rough: 0.9 }], ["trunk", G.cyl, { rough: 0.9 }],
@@ -818,6 +828,7 @@
       var m = instancer(d[1], Q[d[0]], d[2]);
       if (m) {
         townRoot.add(m);
+        instancedParts[d[0]] = m;
         if (d[0] === "bld" || d[0] === "roof") {
           m.children.forEach(function (mm) {
             mm.material.transparent = true;
@@ -828,6 +839,8 @@
         }
       }
     });
+    cityParts = instancedParts;
+    loadCity();
     buildWeather();
     var neonM = instancer(G.box, Q.neonBox, { emissive: "self", ei: 2.4, rough: 0.35 }, 1);
     if (neonM) { townRoot.add(neonM); }
@@ -1077,6 +1090,208 @@
       o.userData.swapped = 1;
     });
   }
+
+  /* ============================================================
+     REAL CITY BUILDINGS (CC0 Quaternius Cyberpunk Game Kit)
+     The town used to be stacks of instanced boxes. Real models now
+     stand in for them, placed on the exact transforms the box
+     generator computed, with the primitives kept as a fallback.
+     ============================================================ */
+  var CITY_FILES = {
+    big_building: "assets/city/big_building.glb",
+    business_building: "assets/city/business_building.glb",
+    building_l: "assets/city/building_l.glb",
+    house_pod: "assets/city/house_pod.glb",
+    scifi_pod: "assets/city/scifi_pod.glb"
+  };
+  /* street furniture + rooftop detail, same CC0 Quaternius family */
+  var PROP_FILES = {
+    streetlight_a: "assets/city/streetlight_a.glb",
+    streetlight_b: "assets/city/streetlight_b.glb",
+    signs: "assets/city/signs.glb",
+    antenna_a: "assets/city/antenna_a.glb",
+    antenna_b: "assets/city/antenna_b.glb",
+    ac_a: "assets/city/ac_a.glb",
+    ac_b: "assets/city/ac_b.glb",
+    ac_stacked: "assets/city/ac_stacked.glb",
+    tv_tower: "assets/city/tv_tower.glb",
+    platform_a: "assets/city/platform_a.glb",
+    platform_b: "assets/city/platform_b.glb",
+    tank: "assets/city/tank.glb",
+    support: "assets/city/support.glb",
+    rail: "assets/city/rail.glb",
+    pipe: "assets/city/pipe.glb"
+  };
+  var CITY_MODELS = {};
+  var PROP_MODELS = {};
+  var citySpots = [];
+  var propSpots = [];
+  var cityGroup = null;
+  var propGroup = null;
+  var cityParts = null;
+  var cityAsked = false;
+
+  function normalizeProp(root) {
+    var box = new T.Box3().setFromObject(root);
+    var size = new T.Vector3(); box.getSize(size);
+    var c = new T.Vector3(); box.getCenter(c);
+    root.position.x -= c.x;
+    root.position.z -= c.z;
+    root.position.y -= box.min.y;
+    var holder = new T.Group();
+    holder.add(root);
+    return { root: holder, h: size.y, w: Math.max(size.x, size.z) };
+  }
+
+  function normalizeCity(root) {
+    var box = new T.Box3().setFromObject(root);
+    var size = new T.Vector3(); box.getSize(size);
+    var c = new T.Vector3(); box.getCenter(c);
+    root.position.x -= c.x;
+    root.position.z -= c.z;
+    root.position.y -= box.min.y;
+    var holder = new T.Group();
+    holder.add(root);
+    return { root: holder, h: size.y, w: Math.max(size.x, size.z) };
+  }
+
+  function placeProp(key, x, y, z, ry, targetH) {
+    var md = PROP_MODELS[key];
+    if (!md) return null;
+    var g = md.root.clone(true);
+    var sc = targetH ? targetH / Math.max(md.h, 0.001) : 1;
+    g.scale.setScalar(sc);
+    g.position.set(x, y, z);
+    g.rotation.y = ry || 0;
+    g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    propGroup.add(g);
+    return g;
+  }
+
+  function applyCityModels() {
+    var keys = Object.keys(CITY_MODELS);
+    if (!keys.length || !townRoot || !citySpots.length) return;
+
+    if (cityParts) {
+      if (cityParts.bld) cityParts.bld.visible = false;
+      if (cityParts.roof) cityParts.roof.visible = false;
+    }
+
+    if (cityGroup) townRoot.remove(cityGroup);
+    cityGroup = new T.Group();
+    townRoot.add(cityGroup);
+
+    if (propGroup) townRoot.remove(propGroup);
+    propGroup = new T.Group();
+    townRoot.add(propGroup);
+
+    var placed = 0, propCount = 0;
+    var ROOF = ["ac_a", "ac_b", "ac_stacked", "antenna_a", "antenna_b", "tv_tower"];
+
+    citySpots.forEach(function (s, i) {
+      var md = CITY_MODELS[keys[i % keys.length]];
+      if (!md) return;
+      var g = md.root.clone(true);
+
+      /* scale to FILL the lot, then cap height. Scaling by height alone
+         squashed wide models into tiny huts. */
+      var lotMax = Math.max(s.w, s.d) * 1.28;
+      var sc = lotMax / Math.max(md.w, 0.001);
+      var hh = md.h * sc;
+      var maxH = s.h * 2.3 + 1.1;
+      if (hh > maxH) sc *= maxH / hh;
+
+      g.scale.setScalar(sc);
+      g.position.set(s.x, 0.32, s.z);
+      g.rotation.y = s.ry;
+      g.traverse(function (o) {
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+      });
+      cityGroup.add(g);
+      placed++;
+
+      /* real top of THIS building, used to sit rooftop kit on it */
+      var bb = new T.Box3().setFromObject(g);
+      var topY = bb.max.y;
+      var rk = ROOF[(Math.random() * ROOF.length) | 0];
+      if (Math.random() < 0.72) {
+        var rh = Math.min(0.55, Math.max(0.28, (topY - 0.32) * 0.22));
+        var off = Math.max(s.w, s.d) * 0.18;
+        placeProp(rk,
+          s.x + (Math.random() - 0.5) * off,
+          topY - 0.02,
+          s.z + (Math.random() - 0.5) * off,
+          Math.random() * Math.PI * 2,
+          rh);
+        propCount++;
+      }
+      /* street sign beside the building */
+      if (Math.random() < 0.45) {
+        placeProp("signs",
+          s.x + Math.cos(s.ry) * (s.d * 0.62),
+          0.32,
+          s.z - Math.sin(s.ry) * (s.d * 0.62),
+          s.ry,
+          Math.min(1.5, Math.max(0.8, s.h * 0.5)));
+        propCount++;
+      }
+    });
+
+    /* streetlights standing where the primitive poles were */
+    propSpots.forEach(function (p, i) {
+      var k = i % 2 ? "streetlight_b" : "streetlight_a";
+      placeProp(k, p.x, 0.02, p.z, p.ry || 0, 1.9);
+      propCount++;
+    });
+    if (cityParts) {
+      if (cityParts.pole) cityParts.pole.visible = false;
+      if (cityParts.lamp) cityParts.lamp.visible = false;
+    }
+
+    window.NW_CITY = {
+      models: keys.length,
+      placed: placed,
+      props: propCount,
+      propModels: Object.keys(PROP_MODELS).length,
+      primitivesHidden: true,
+      bldHidden: cityParts && cityParts.bld ? !cityParts.bld.visible : null,
+      roofHidden: cityParts && cityParts.roof ? !cityParts.roof.visible : null
+    };
+  }
+
+  function loadCity() {
+    if (cityAsked) return;
+    cityAsked = true;
+    var GL = window.GLTFLoader || (window.THREE && window.THREE.GLTFLoader);
+    if (!GL) { if (window.console) console.warn("city loader unavailable"); return; }
+    var loader = new GL();
+    Object.keys(CITY_FILES).forEach(function (k) {
+      loader.load(CITY_FILES[k], function (gltf) {
+        var root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+        if (!root) return;
+        CITY_MODELS[k] = normalizeCity(root);
+        applyCityModels();
+      }, undefined, function (err) {
+        if (window.console) console.warn("city load failed", k, err);
+      });
+    });
+    Object.keys(PROP_FILES).forEach(function (k) {
+      loader.load(PROP_FILES[k], function (gltf) {
+        var root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+        if (!root) return;
+        PROP_MODELS[k] = normalizeProp(root);
+        applyCityModels();
+      }, undefined, function (err) {
+        if (window.console) console.warn("prop load failed", k, err);
+      });
+    });
+  }
+
+  A.city = function () { return window.NW_CITY || null; };
+  A.cityGroups = function () { return { city: cityGroup, props: propGroup }; };
+  A.cityModels = function () { return CITY_MODELS; };
+  A.loadCity = loadCity;
+
   function loadTurrets() {
     if (turretsAsked) return;
     turretsAsked = true;

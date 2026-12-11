@@ -1,0 +1,115 @@
+{
+ "streetlight_a": {
+  "source": "Streetlight",
+  "id": "Bq1Qj4DAre"
+ },
+ "streetlight_b": {
+  "source": "Streetlight",
+  "id": "Wp6Eh4r9VX"
+ },
+ "signs": {
+  "source": "Cyberpunk Signs",
+  "id": "rsZJjigt1X"
+ },
+ "antenna_a": {
+  "source": "Antenna",
+  "id": "l5Oc9swvKk"
+ },
+ "antenna_b": {
+  "source": "Antenna",
+  "id": "OuHQCigiUR"
+ },
+ "ac_a": {
+  "source": "Air Conditioner",
+  "id": "0MdE89Ijtt"
+ },
+ "ac_b": {
+  "source": "Air Conditioner",
+  "id": "amFuyE3IF6"
+ },
+ "ac_stacked": {
+  "source": "Ac Stacked",
+  "id": "vzpyRsDOP1"
+ },
+ "cable": {
+  "source": "Cable",
+  "id": "aoNcGMnNiG"
+ },
+ "cable_long": {
+  "source": "Cable Long",
+  "id": "WNfAG8VSD5"
+ },
+ "pipe": {
+  "source": "Pipe",
+  "id": "zpHDL1CzGU"
+ },
+ "tv_tower": {
+  "source": "TV Tower",
+  "id": "R8DtfW6Nx5"
+ },
+ "platform_a": {
+  "source": "Cyberpunk Platform",
+  "id": "s0rwPHWMpY"
+ },
+ "platform_b": {
+  "source": "Cyberpunk Platform",
+  "id": "dHymLbsOMY"
+ },
+ "platform_c": {
+  "source": "Cyberpunk Platform",
+  "id": "J3AJSwqmBJ"
+ },
+ "platform_d": {
+  "source": "Cyberpunk Platform",
+  "id": "ctQ5CDmraQ"
+ },
+ "door": {
+  "source": "Door",
+  "id": "LbrIuy3mMR"
+ },
+ "rail": {
+  "source": "Rail",
+  "id": "I9LDZrsr1C"
+ },
+ "support": {
+  "source": "Support",
+  "id": "Z1TYxDMXMx"
+ },
+ "support_short": {
+  "source": "Support Short",
+  "id": "QHouDk4Zvb"
+ },
+ "tank": {
+  "source": "Tank",
+  "id": "j59k7ctnZM"
+ },
+ "light_square": {
+  "source": "Light Square",
+  "id": "PSoamNnBPO"
+ },
+ "big_building": {
+  "source": "Big Building",
+  "id": "AVCS8jUd2l",
+  "bytes": 353968
+ },
+ "business_building": {
+  "source": "Business Building",
+  "id": "GoF3zph6WI",
+  "bytes": 529520
+ },
+ "building_l": {
+  "source": "Building L",
+  "id": "dsH7KEfuPP",
+  "bytes": 109256
+ },
+ "house_pod": {
+  "source": "House Pod",
+  "id": "npP0RG1MR3",
+  "bytes": 191872
+ },
+ "scifi_pod": {
+  "source": "Scifi Pod",
+  "id": "hedSWVZx9E",
+  "bytes": 114252
+ }
+}
