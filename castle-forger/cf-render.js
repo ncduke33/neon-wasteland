@@ -201,6 +201,8 @@
     scene.add(fogMesh);
 
     /* countryside dressing: hedgerow bushes, field stones, wildflowers */
+    dressGroup = new T.Group();
+    scene.add(dressGroup);
     (function scatter() {
       var rng = (function () { var q = 9137; return function () { q = (q * 1103515245 + 12345) & 0x7fffffff; return q / 0x7fffffff; }; })();
       var bushA = std(0x3f6b2e, 0.95), bushB = std(0x517f38, 0.95);
@@ -221,7 +223,7 @@
           m.position.set(x, y + 0.46, z);
         }
         m.castShadow = true; m.receiveShadow = true;
-        scene.add(m);
+        dressGroup.add(m);
       }
     })();
 
@@ -728,7 +730,7 @@
     });
   }
 
-  var natureGroup = null, animals = [];
+  var natureGroup = null, animals = [], dressGroup = null, photoNatureAsked = false;
   function worldHalf() { return ((CF.GRID || 72) * TILEW) / 2; }
 
   function placeModel(key, x, z, scale, rotY) {
@@ -746,6 +748,58 @@
     return m;
   }
 
+
+  /* ============================================================
+     PHOTOREAL COUNTRYSIDE (CC0 Poly Haven photoscan models)
+     Real scanned rocks, shrubs, ferns, grass and flowers replace the
+     sphere bushes and dodecahedron stones. 1k textures, mobile weight.
+     ============================================================ */
+  var PHOTO_EXTRA = {
+    ph_rock_01: "../assets/photo3d/moon_rock_01.gltf",
+    ph_rock_02: "../assets/photo3d/moon_rock_02.gltf",
+    ph_rock_03: "../assets/photo3d/moon_rock_03.gltf",
+    ph_rock_04: "../assets/photo3d/moon_rock_04.gltf",
+    ph_shrub_02: "../assets/photo3d/shrub_02.gltf",
+    ph_shrub_03: "../assets/photo3d/shrub_03.gltf",
+    ph_shrub_04: "../assets/photo3d/shrub_04.gltf",
+    ph_fern_02: "../assets/photo3d/fern_02.gltf",
+    ph_grass_bermuda: "../assets/photo3d/grass_bermuda_01.gltf",
+    ph_grass_medium: "../assets/photo3d/grass_medium_02.gltf",
+    ph_flower_ursinia: "../assets/photo3d/flower_ursinia.gltf"
+  };
+
+  function loadPhotoNature() {
+    if (photoNatureAsked) return;
+    photoNatureAsked = true;
+    if (!window.GLTFLoader) return;
+    var loader = new window.GLTFLoader();
+    var keys = Object.keys(PHOTO_EXTRA);
+    var pending = keys.length, loaded = 0;
+    keys.forEach(function (k) {
+      loader.load(PHOTO_EXTRA[k], function (gltf) {
+        MODELS[k] = gltf.scene;
+        loaded++;
+        if (--pending === 0) rebuildNatureWithPhoto(loaded);
+      }, undefined, function () {
+        if (--pending === 0) rebuildNatureWithPhoto(loaded);
+      });
+    });
+  }
+
+  function rebuildNatureWithPhoto(loaded) {
+    if (!MODELS.ph_shrub_02 && !MODELS.ph_rock_01) return;
+    if (dressGroup) dressGroup.visible = false;
+    if (natureGroup) { scene.remove(natureGroup); natureGroup = null; }
+    buildNature();
+    window.CF_PHOTO = {
+      loaded: loaded,
+      props: natureGroup ? natureGroup.children.length : 0,
+      dressHidden: dressGroup ? !dressGroup.visible : null
+    };
+    stamp("BUILD 22 · MODELS 21/21 · PHOTO " + loaded + "/11 · PROPS " +
+          (natureGroup ? natureGroup.children.length : 0) + " · ANIMALS " + animals.length);
+  }
+
   function buildNature() {
     if (natureGroup) return;
     natureGroup = new T.Group();
@@ -754,6 +808,10 @@
     var seed = 20261129;
     function rnd() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
     var TREES = ["tr_oak", "tr_pine", "tr_birch"];
+    var PHOTO = !!MODELS.ph_shrub_02;
+    var BUSHES = PHOTO ? ["ph_shrub_02", "ph_shrub_03", "ph_shrub_04"] : ["bs_bush", "bs_flowerbush"];
+    var UNDER = PHOTO ? ["ph_fern_02", "ph_grass_bermuda", "ph_grass_medium"] : ["fe_fern", "gr_tall"];
+    var ROCKS = PHOTO ? ["ph_rock_01", "ph_rock_02", "ph_rock_03", "ph_rock_04"] : [];
     var i, x, z, m;
     for (i = 0; i < 74; i++) {
       x = (rnd() * 2 - 1) * H; z = (rnd() * 2 - 1) * H;
@@ -764,13 +822,22 @@
     for (i = 0; i < 58; i++) {
       x = (rnd() * 2 - 1) * H; z = (rnd() * 2 - 1) * H;
       if (CF.waterAt && CF.waterAt(Math.round(x / TILEW), Math.round(z / TILEW))) continue;
-      m = placeModel(rnd() > 0.5 ? "bs_bush" : "bs_flowerbush", x, z, 2.4 + rnd() * 1.6, rnd() * 6.28);
+      m = placeModel(BUSHES[Math.floor(rnd() * BUSHES.length)], x, z, 2.4 + rnd() * 1.6, rnd() * 6.28);
       if (m) natureGroup.add(m);
     }
     for (i = 0; i < 46; i++) {
       x = (rnd() * 2 - 1) * H; z = (rnd() * 2 - 1) * H;
-      m = placeModel(rnd() > 0.5 ? "fe_fern" : "gr_tall", x, z, 1.8 + rnd() * 1.2, rnd() * 6.28);
+      m = placeModel(UNDER[Math.floor(rnd() * UNDER.length)], x, z, 1.8 + rnd() * 1.2, rnd() * 6.28);
       if (m) natureGroup.add(m);
+    }
+    /* real scanned field stones, scattered like the reference */
+    if (ROCKS.length) {
+      for (i = 0; i < 44; i++) {
+        x = (rnd() * 2 - 1) * H; z = (rnd() * 2 - 1) * H;
+        if (CF.waterAt && CF.waterAt(Math.round(x / TILEW), Math.round(z / TILEW))) continue;
+        m = placeModel(ROCKS[Math.floor(rnd() * ROCKS.length)], x, z, 1.1 + rnd() * 2.2, rnd() * 6.28);
+        if (m) natureGroup.add(m);
+      }
     }
     /* dense wildflower drifts in purple, white and gold, like the reference */
     var PETAL = [0x8e5ad6, 0x8e5ad6, 0x9d6ae0, 0xb07de8, 0xb07de8, 0xf2eef7, 0xe8c34a, 0xd96fa8];
@@ -899,6 +966,7 @@
         for (var mid in meshes) { scene.remove(meshes[mid]); delete meshes[mid]; }
         buildNature();
         buildAnimals();
+        loadPhotoNature();
         stamp("BUILD 21 · MODELS " + n + "/21 · PROPS " + (natureGroup ? natureGroup.children.length : 0) +
               " · ANIMALS " + animals.length);
       });

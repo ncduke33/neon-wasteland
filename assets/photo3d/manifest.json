@@ -1,0 +1,62 @@
+{
+ "moon_rock_01": {
+  "res": "1k",
+  "bytes": 1707719
+ },
+ "moon_rock_02": {
+  "res": "1k",
+  "bytes": 1517574
+ },
+ "moon_rock_03": {
+  "res": "1k",
+  "bytes": 1468326
+ },
+ "moon_rock_04": {
+  "res": "1k",
+  "bytes": 1532282
+ },
+ "shrub_02": {
+  "res": "1k",
+  "bytes": 1966425
+ },
+ "shrub_03": {
+  "res": "1k",
+  "bytes": 1628793
+ },
+ "shrub_04": {
+  "res": "1k",
+  "bytes": 1907514
+ },
+ "fern_02": {
+  "res": "1k",
+  "bytes": 1146361
+ },
+ "grass_bermuda_01": {
+  "res": "1k",
+  "bytes": 1450530
+ },
+ "grass_medium_02": {
+  "res": "1k",
+  "bytes": 801474
+ },
+ "flower_ursinia": {
+  "res": "1k",
+  "bytes": 2095182
+ },
+ "barrel_03": {
+  "res": "1k",
+  "bytes": 574136
+ },
+ "Barrel_01": {
+  "res": "1k",
+  "bytes": 692947
+ },
+ "ammo_box": {
+  "res": "1k",
+  "bytes": 1472675
+ },
+ "ceramic_pot": {
+  "res": "1k",
+  "bytes": 1641542
+ }
+}

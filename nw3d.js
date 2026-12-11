@@ -539,6 +539,8 @@
     fadeMeshes = [];
     citySpots = [];
     propSpots = [];
+    photoSpots = [];
+    photoGroup = null;
     cityGroup = null;
     propGroup = null;
     cityParts = null;
@@ -813,10 +815,27 @@
     for (var t2 = 0; t2 < 18; t2++) {
       var ao = Math.random() * Math.PI * 2, rad = 5.6 + Math.random() * 9;
       var tx = Math.cos(ao) * rad, tz = Math.sin(ao) * rad;
+      photoSpots.push({ x: tx, z: tz, kind: "plant" });
       Q.planter.push({ sx: 0.4, sy: 0.24, sz: 0.4, x: tx, y: 0.14, z: tz, c: 0x2a2320 });
       Q.trunk.push({ sx: 0.06, sy: 0.7, sz: 0.06, x: tx, y: 0.55, z: tz, c: 0x3b2a1e });
       Q.leaf.push({ sx: 0.8, sy: 0.7, sz: 0.8, x: tx, y: 1.05, z: tz, c: 0x1f3b2c });
     }
+
+    /* photoreal desert scatter: rocks across the ground and junk by the buildings */
+    for (var pr2 = 0; pr2 < 22; pr2++) {
+      var ra2 = Math.random() * Math.PI * 2, rr2 = 4.0 + Math.random() * 15;
+      photoSpots.push({ x: Math.cos(ra2) * rr2, z: Math.sin(ra2) * rr2, kind: "rock" });
+    }
+    citySpots.forEach(function (bs) {
+      if (Math.random() < 0.75) {
+        var po = Math.max(bs.w, bs.d) * 0.8;
+        photoSpots.push({
+          x: bs.x + (Math.random() - 0.5) * po,
+          z: bs.z + (Math.random() - 0.5) * po,
+          kind: "prop"
+        });
+      }
+    });
 
     var instancedParts = {};
     [["bld", G.box, { rough: 0.85, metal: 0.1, emissive: "self", ei: 0.34 }], ["roof", G.box, { rough: 0.6, metal: 0.3, emissive: 0x0a1013, ei: 0.3 }],
@@ -841,6 +860,7 @@
     });
     cityParts = instancedParts;
     loadCity();
+    loadPhoto3D();
     buildWeather();
     var neonM = instancer(G.box, Q.neonBox, { emissive: "self", ei: 2.4, rough: 0.35 }, 1);
     if (neonM) { townRoot.add(neonM); }
@@ -1258,6 +1278,105 @@
       roofHidden: cityParts && cityParts.roof ? !cityParts.roof.visible : null
     };
   }
+
+
+  /* ============================================================
+     PHOTOREAL SCATTER (CC0 Poly Haven photoscan models)
+     Replaces the instanced box "trees" and adds real rocks, scrub
+     and industrial junk. 1k textures to stay mobile-weight.
+     ============================================================ */
+  var PHOTO_FILES = {
+    rock_a: "assets/photo3d/moon_rock_01.gltf",
+    rock_b: "assets/photo3d/moon_rock_02.gltf",
+    rock_c: "assets/photo3d/moon_rock_03.gltf",
+    rock_d: "assets/photo3d/moon_rock_04.gltf",
+    shrub_a: "assets/photo3d/shrub_02.gltf",
+    shrub_b: "assets/photo3d/shrub_03.gltf",
+    shrub_c: "assets/photo3d/shrub_04.gltf",
+    fern: "assets/photo3d/fern_02.gltf",
+    grass_a: "assets/photo3d/grass_bermuda_01.gltf",
+    grass_b: "assets/photo3d/grass_medium_02.gltf",
+    flower: "assets/photo3d/flower_ursinia.gltf",
+    barrel_a: "assets/photo3d/barrel_03.gltf",
+    barrel_b: "assets/photo3d/Barrel_01.gltf",
+    crate: "assets/photo3d/ammo_box.gltf",
+    pot: "assets/photo3d/ceramic_pot.gltf"
+  };
+  var PHOTO_MODELS = {};
+  var photoSpots = [];
+  var photoGroup = null;
+  var photoAsked = false;
+
+  function applyPhotoModels() {
+    var keys = Object.keys(PHOTO_MODELS);
+    if (!keys.length || !townRoot || !photoSpots.length) return;
+
+    /* the box trees and their planters are replaced by real models */
+    if (cityParts) {
+      if (cityParts.planter) cityParts.planter.visible = false;
+      if (cityParts.trunk) cityParts.trunk.visible = false;
+      if (cityParts.leaf) cityParts.leaf.visible = false;
+    }
+
+    if (photoGroup) townRoot.remove(photoGroup);
+    photoGroup = new T.Group();
+    townRoot.add(photoGroup);
+
+    var PLANT = ["shrub_a", "shrub_b", "shrub_c", "fern", "grass_a", "grass_b", "flower"];
+    var ROCK = ["rock_a", "rock_b", "rock_c", "rock_d"];
+    var PROP = ["barrel_a", "barrel_b", "crate", "pot"];
+    var placed = 0;
+
+    photoSpots.forEach(function (sp, i) {
+      var pool = sp.kind === "rock" ? ROCK : (sp.kind === "prop" ? PROP : PLANT);
+      var key = pool[(Math.random() * pool.length) | 0];
+      var md = PHOTO_MODELS[key];
+      if (!md) return;
+
+      var g = md.root.clone(true);
+      var target;
+      if (sp.kind === "rock") target = 0.55 + Math.random() * 1.5;
+      else if (sp.kind === "prop") target = 0.5 + Math.random() * 0.5;
+      else target = 0.9 + Math.random() * 0.9;
+
+      var sc = target / Math.max(md.h, 0.001);
+      g.scale.setScalar(sc);
+      g.position.set(sp.x, sp.kind === "rock" ? 0.02 : 0.04, sp.z);
+      g.rotation.y = Math.random() * Math.PI * 2;
+      g.traverse(function (o) {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+      photoGroup.add(g);
+      placed++;
+    });
+
+    window.NW_PHOTO3D = { models: keys.length, placed: placed };
+  }
+
+  function loadPhoto3D() {
+    if (photoAsked) return;
+    photoAsked = true;
+    var GL = window.GLTFLoader || (window.THREE && window.THREE.GLTFLoader);
+    if (!GL) { if (window.console) console.warn("photo3d loader unavailable"); return; }
+    var loader = new GL();
+    Object.keys(PHOTO_FILES).forEach(function (k) {
+      loader.load(PHOTO_FILES[k], function (gltf) {
+        var root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+        if (!root) return;
+        PHOTO_MODELS[k] = normalizeProp(root);
+        applyPhotoModels();
+      }, undefined, function (err) {
+        if (window.console) console.warn("photo3d load failed", k, err);
+      });
+    });
+  }
+
+  A.photo3d = function () { return window.NW_PHOTO3D || null; };
+  A.photoGroup = function () { return photoGroup; };
+  A.loadPhoto3D = loadPhoto3D;
 
   function loadCity() {
     if (cityAsked) return;
