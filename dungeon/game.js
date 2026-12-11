@@ -329,7 +329,9 @@
     if (!BT.ren) return; var w = window.innerWidth, h = window.innerHeight;
     BT.ren.setSize(w, h, false); BT.cam.aspect = w / h; BT.cam.updateProjectionMatrix();
     /* portrait phones need the camera pulled back so both rows fit */
-    var portrait = h > w; BT.camBase = portrait ? new T.Vector3(0, 7.6, 11.8) : new T.Vector3(0, 5.6, 9.6);
+    var portrait = h > w;
+    BT.cam.fov = portrait ? 52 : 42;
+    BT.camBase = portrait ? new T.Vector3(0, 7.2, 11.2) : new T.Vector3(0, 5.6, 9.6);
     BT.cam.position.copy(BT.camBase); BT.cam.lookAt(0, 0.9, 0);
   }
 
@@ -356,10 +358,26 @@
     });
   }
 
+  /* Positions must fit the ACTUAL visible width at that depth. A portrait phone
+     has a horizontal field of view of only about 20 degrees, so a fixed spread
+     pushed the outer heroes off screen entirely. Measure the frustum instead. */
+  var _fPlane = null, _fRay = null, _fOut = null;
+  function halfWidthAtZ(z) {
+    if (!_fPlane) { _fPlane = new T.Plane(new T.Vector3(0, 0, 1), 0); _fRay = new T.Raycaster(); _fOut = new T.Vector3(); }
+    _fPlane.constant = -z;
+    function xAt(ndcX) {
+      _fRay.setFromCamera(new T.Vector2(ndcX, 0), BT.cam);
+      var hit = _fRay.ray.intersectPlane(_fPlane, _fOut);
+      return hit ? _fOut.x : 0;
+    }
+    return Math.min(Math.abs(xAt(-1)), Math.abs(xAt(1)));
+  }
   function slotPos(side, i, n) {
-    var spread = Math.min(3.0, 8 / Math.max(1, n));
-    var x = (i - (n - 1) / 2) * spread * (side === "hero" ? 1 : 1.1);
-    return new T.Vector3(x, 0, side === "hero" ? 3.4 : -2.4);
+    var z = side === "hero" ? 3.4 : -2.4;
+    var halfW = halfWidthAtZ(z) * 0.80;
+    var step = n > 1 ? Math.min(1.9, (2 * halfW) / (n - 1)) : 0;
+    var x = (i - (n - 1) / 2) * step;
+    return new T.Vector3(x, 0, z);
   }
 
   function clearBattleActors() {
@@ -470,18 +488,23 @@
         actor = BT.pup[ev.from]; var firstHit = null;
         for (var j = i + 1; j < evs.length; j++) if (evs[j].type === "hit") { firstHit = BT.pup[evs[j].to]; break; }
         banner2(actor, ev.name);
-        var dur = actor.play(ev.clip, { once: true, hold: false, speed: 1.25, fade: 0.08 }) || 0.7; var melee = ev.kind === "dmg" || ev.kind === "aoe";
+        var dur = actor.play(ev.clip, { once: true, hold: false, speed: 1.25, fade: 0.08 }) || 0.7; BT.trace='T0 played dur='+dur;
+        var melee = ev.kind === "dmg" || ev.kind === "aoe";
         var isMage = /Spell/.test(ev.clip);
         if (firstHit && melee && !isMage) {
-          faceTo(actor, firstHit); var mv = lunge(actor, firstHit); await tween(actor.root, mv.to, 190); } else if (firstHit) faceTo(actor, firstHit);
-        await wait(Math.min(300, dur * 1000 * 0.3)); if (isMage && firstHit) await bolt(actor, firstHit, ev.skill === "frost" ? 0x7fd0ff : 0xff7a2a);
+          faceTo(actor, firstHit); var mv = lunge(actor, firstHit); BT.trace='T1 lunge'; await tween(actor.root, mv.to, 190); BT.trace='T1 ok';
+        } else if (firstHit) faceTo(actor, firstHit);
+        BT.trace='T2 wait'; await wait(Math.min(300, dur * 1000 * 0.3)); BT.trace='T2 ok';
+        if (isMage && firstHit) await bolt(actor, firstHit, ev.skill === "frost" ? 0x7fd0ff : 0xff7a2a);
         /* land all hits that belong to this action */
         var k = i + 1;
-        while (k < evs.length && evs[k].type !== "act") { await resolveEvent(evs[k]); k++; }
+        while (k < evs.length && evs[k].type !== "act") { BT.trace='T5 resolve'; await resolveEvent(evs[k]); k++; }
         i = k - 1;
-        await wait(Math.max(110, dur * 1000 * 0.28)); if (melee && !isMage && firstHit) await tween(actor.root, actor.home, 170);
+        BT.trace='T4 wait'; await wait(Math.max(110, dur * 1000 * 0.28)); BT.trace='T4 ok';
+        if (melee && !isMage && firstHit) { BT.trace = 'T3 return'; await tween(actor.root, actor.home, 170); BT.trace = 'T3 ok'; }
         actor.root.rotation.y = actor.f.kind === "hero" ? Math.PI : 0;
-        idle(actor); } else await resolveEvent(ev);
+        BT.trace='T6 idle'; idle(actor); BT.trace='T6 ok';
+      } else await resolveEvent(ev);
     }
   }
   function banner2(p, name) { if (p && name) floatText(p, name, '#ffe9a8'); }
@@ -620,7 +643,7 @@
 
   async function startRun(did) {
     if (!BT.ready) initBattleStage();
-    BT.B = E.startBattle(SV, did); show("battle"); spawnActors(); BT.busy = true; drawOrder(); sizeBattle();
+    BT.B = E.startBattle(SV, did); show("battle"); sizeBattle(); spawnActors(); BT.busy = true; drawOrder();
     if (!BT.raf) battleLoop();
     banner(BT.B.dungeon.name.toUpperCase()); await wait(1300); await runUntilHero();
   }
