@@ -3,177 +3,280 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Content Board — Berry Bots</title>
+<title>Content Board</title>
 <style>
   :root{
-    --bg:#0b0c0e; --panel:#14161a; --panel2:#1b1e23; --line:#262a31;
-    --ink:#eef1f5; --dim:#8b93a1; --gold:#e6b455;
-    --ok:#3ddc97; --bad:#ff6b6b; --refine:#5aa9ff;
+    --bg:#0b0e13; --panel:#141922; --line:#232b38; --ink:#eef2f8; --dim:#8b97ab;
+    --gold:#e8b64c; --good:#3ddc97; --warn:#ffb020; --bad:#ff5d6c; --blue:#5aa9ff;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;background:var(--bg);color:var(--ink);
-    font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    padding-bottom:env(safe-area-inset-bottom)}
-  header{position:sticky;top:0;z-index:10;background:rgba(11,12,14,.94);
-    backdrop-filter:blur(12px);border-bottom:1px solid var(--line);
-    padding:calc(14px + env(safe-area-inset-top)) 16px 12px}
-  .eyebrow{font:600 10px/1 ui-monospace,monospace;letter-spacing:2.4px;color:var(--gold);text-transform:uppercase}
-  h1{margin:6px 0 0;font-size:21px;letter-spacing:-.3px}
-  .sub{color:var(--dim);font-size:12.5px;margin-top:3px}
-  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:14px}
-  .stat{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:9px 6px;text-align:center}
-  .stat b{display:block;font-size:17px;letter-spacing:-.4px}
-  .stat span{display:block;font:600 8.5px/1.4 ui-monospace,monospace;letter-spacing:1.1px;color:var(--dim);text-transform:uppercase;margin-top:2px}
-  .chips{display:flex;gap:7px;overflow-x:auto;margin-top:12px;padding-bottom:2px;scrollbar-width:none}
-  .chips::-webkit-scrollbar{display:none}
-  .chip{flex:0 0 auto;border:1px solid var(--line);background:var(--panel);color:var(--dim);
-    border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:600;cursor:pointer}
-  .chip.on{background:var(--ink);color:#0b0c0e;border-color:var(--ink)}
-  main{padding:14px 16px 40px;display:grid;gap:14px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-  .thumb{width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--panel2);display:block}
-  .body{padding:13px 14px 14px}
-  .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .tag{font:700 9px/1 ui-monospace,monospace;letter-spacing:1.3px;text-transform:uppercase;
-    padding:5px 8px;border-radius:6px;background:var(--panel2);color:var(--gold);border:1px solid var(--line)}
-  .status{font:700 9px/1 ui-monospace,monospace;letter-spacing:1.3px;text-transform:uppercase;
-    padding:5px 8px;border-radius:6px;margin-left:auto}
-  .s-pending{background:#2a2418;color:var(--gold)}
-  .s-approved{background:#12291f;color:var(--ok)}
-  .s-rejected{background:#2a1616;color:var(--bad)}
-  .s-refine{background:#132234;color:var(--refine)}
-  h2{margin:9px 0 0;font-size:16px;letter-spacing:-.2px}
-  .brief{margin:7px 0 0;color:var(--dim);font-size:12.5px;line-height:1.5}
-  .meta{margin-top:9px;font:600 10px/1 ui-monospace,monospace;letter-spacing:.7px;color:#5f6673}
-  .note{margin-top:10px;padding:9px 11px;border-radius:9px;background:var(--panel2);
-    border-left:2px solid var(--refine);font-size:12.5px;color:#c3cad6}
-  .acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
-  .act{border:1px solid var(--line);background:var(--panel2);color:var(--ink);
-    border-radius:10px;padding:11px 6px;font-size:12.5px;font-weight:700;cursor:pointer}
-  .act:active{transform:scale(.97)}
-  .act.a{border-color:#1f5c43;color:var(--ok)}
-  .act.r{border-color:#24507f;color:var(--refine)}
-  .act.x{border-color:#5c2424;color:var(--bad)}
-  .act.sel{background:#0d3b2a;border-color:var(--ok)}
-  .empty{text-align:center;color:var(--dim);padding:56px 20px;font-size:13.5px;line-height:1.6}
-  .open{display:block;margin-top:11px;text-align:center;padding:11px;border-radius:10px;
-    background:var(--panel2);border:1px solid var(--line);color:var(--ink);
-    text-decoration:none;font-size:12.5px;font-weight:700}
-  .toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);
-    background:var(--ink);color:#0b0c0e;font-size:12.5px;font-weight:700;padding:10px 16px;
-    border-radius:999px;opacity:0;pointer-events:none;transition:opacity .18s;z-index:50}
-  .toast.on{opacity:1}
+    font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:18px 16px 90px}
+
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:4px}
+  h1{font-size:19px;margin:0;letter-spacing:.2px}
+  .sub{color:var(--dim);font-size:12.5px;margin:2px 0 18px}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+  .panel h2{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin:0 0 10px}
+
+  .coach{border-left:3px solid var(--gold)}
+  .coach p{margin:0;font-size:14.5px;line-height:1.5}
+  .coach .none{color:var(--dim);font-size:13.5px}
+
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
+  .stat{background:#0f141c;border:1px solid var(--line);border-radius:10px;padding:9px 6px;text-align:center}
+  .stat b{display:block;font-size:19px;line-height:1.1}
+  .stat span{font-size:9.5px;letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+
+  .attr{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .attr div{background:#0f141c;border:1px solid var(--line);border-radius:10px;padding:9px;text-align:center}
+  .attr b{display:block;font-size:17px}
+  .attr span{font-size:9.5px;letter-spacing:.08em;color:var(--dim);text-transform:uppercase}
+
+  .rubric{display:grid;gap:9px}
+  .rubric .row{display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:start}
+  .rubric .k{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
+  .rubric .v{font-size:13.5px;color:#c8d2e0;line-height:1.45}
+  .bands{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+  .band{font-size:11.5px;padding:5px 9px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+  .band b{color:var(--ink)}
+
+  .chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px;-webkit-overflow-scrolling:touch}
+  .chip{flex:0 0 auto;font-size:12.5px;padding:7px 12px;border-radius:999px;
+    border:1px solid var(--line);background:#11161f;color:var(--dim)}
+  .chip.on{background:var(--gold);border-color:var(--gold);color:#1a1206;font-weight:700}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:14px}
+  .thumb{width:100%;display:block;aspect-ratio:4/5;object-fit:cover;background:#0a0d12}
+  .body{padding:13px 14px 15px}
+  .meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+  .tag{font-size:10px;letter-spacing:.11em;text-transform:uppercase;font-weight:800;
+    color:#0d1117;background:var(--gold);padding:3px 7px;border-radius:5px}
+  .kind{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);border:1px solid var(--line);padding:3px 7px;border-radius:5px}
+  .tier{margin-left:auto;font-size:15px;font-weight:900;width:30px;height:30px;border-radius:8px;
+    display:grid;place-items:center;border:1px solid var(--line);color:var(--dim)}
+  .tier.S{background:#2a1f00;border-color:var(--gold);color:var(--gold)}
+  .tier.A{background:#0f2418;border-color:var(--good);color:var(--good)}
+  .tier.B{background:#0f1a28;border-color:var(--blue);color:var(--blue)}
+  .tier.C{background:#241d0d;border-color:var(--warn);color:var(--warn)}
+  .tier.D{background:#2a1114;border-color:var(--bad);color:var(--bad)}
+
+  h2.title{font-size:16px;margin:0 0 6px}
+  .brief{font-size:13px;color:#b6c2d4;line-height:1.5;margin:0 0 10px}
+  .note{font-size:13px;color:var(--gold);border-left:2px solid var(--gold);padding-left:9px;margin:0 0 12px}
+
+  .scorebar{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+  .s{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);
+     border:1px solid var(--line);padding:4px 7px;border-radius:6px}
+  .s b{color:var(--ink)}
+
+  .acts{display:flex;gap:8px;flex-wrap:wrap}
+  button{font:inherit;font-size:13px;font-weight:700;border-radius:10px;border:1px solid var(--line);
+    background:#11161f;color:var(--ink);padding:10px 14px;cursor:pointer}
+  button:active{transform:scale(.97)}
+  .ok{border-color:var(--good);color:var(--good)}
+  .rf{border-color:var(--warn);color:var(--warn)}
+  .rj{border-color:var(--bad);color:var(--bad)}
+  .rate-toggle{border-color:var(--blue);color:var(--blue);margin-top:10px}
+
+  .rater{display:none;margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+  .rater.on{display:block}
+  .dim{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .dim .n{width:84px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}
+  .dim .b{width:30px;height:30px;padding:0;display:grid;place-items:center;border-radius:8px;font-size:13px}
+  .dim .b.on{background:var(--gold);border-color:var(--gold);color:#1a1206}
+  .rater textarea{width:100%;margin-top:8px;min-height:58px;background:#0f141c;border:1px solid var(--line);
+    border-radius:10px;color:var(--ink);padding:9px;font:inherit;font-size:13px;resize:vertical}
+  .rater .save{margin-top:9px;border-color:var(--gold);color:var(--gold)}
+  .hint{font-size:12px;color:var(--dim);margin:6px 0 0}
+  .empty{color:var(--dim);text-align:center;padding:40px 10px;font-size:14px}
 </style>
 </head>
 <body>
-<header>
-  <div class="eyebrow">Berry Bots · CEO Review</div>
-  <h1>Content Board</h1>
+<div class="wrap">
+  <header>
+    <h1>Content Board</h1>
+  </header>
   <div class="sub" id="sub">Loading…</div>
-  <div class="stats" id="stats"></div>
+
+  <div class="panel coach">
+    <h2>Coach</h2>
+    <div id="coach"><p class="none">Rate a few assets and this tells you whether the brief or the worker was the problem.</p></div>
+    <div class="stats" id="stats"></div>
+    <div class="attr" id="attr"></div>
+  </div>
+
+  <div class="panel">
+    <h2>The standard you check against</h2>
+    <div class="rubric">
+      <div class="row"><div class="k">Clarity</div><div class="v">Could a stranger judge this brief without asking you a question? This scores <b>your instruction</b>, not the asset.</div></div>
+      <div class="row"><div class="k">Intent</div><div class="v">Does the asset actually do what the brief asked?</div></div>
+      <div class="row"><div class="k">Craft</div><div class="v">Is the execution good on its own terms, ignoring whether it was the right idea?</div></div>
+      <div class="row"><div class="k">Technical</div><div class="v">Usable as delivered: resolution, spelling, print spec, or does the code run.</div></div>
+      <div class="row"><div class="k">Originality</div><div class="v">Does it feel like your brand, or generic filler anyone could have made?</div></div>
+    </div>
+    <div class="bands">
+      <span class="band"><b>S</b> 23-25</span>
+      <span class="band"><b>A</b> 19-22</span>
+      <span class="band"><b>B</b> 15-18</span>
+      <span class="band"><b>C</b> 11-14</span>
+      <span class="band"><b>D</b> 5-10</span>
+    </div>
+    <p class="hint">Each dimension is 1 to 5. The tier is derived from the total, so you never pick a grade by feel.</p>
+  </div>
+
   <div class="chips" id="chips"></div>
-</header>
-<main id="main"></main>
-<div class="toast" id="toast"></div>
+  <div id="list"></div>
+</div>
 
 <script>
-var API = "https://base44.app/api/apps/69c02afabe5a8f8045c0d4c8/functions/contentBoard";
-var PROJECTS = [["all","All"],["soldier_tee","Soldier Tee"],["games","Games"],
-                ["remodel","Remodel"],["money_admin","Money & Admin"],["health","Health"]];
-var LABEL = {}; PROJECTS.forEach(function(p){ LABEL[p[0]] = p[1]; });
-var state = { assets: [], filter: "all" };
+const API = "https://base44.app/api/apps/69c02afabe5a8f8045c0d4c8/functions/contentBoard";
+const DIMS = [["clarity","Clarity"],["intent","Intent"],["craft","Craft"],["technical","Technical"],["originality","Originality"]];
+const PROJECTS = ["all","soldier_tee","games","remodel","money_admin","health"];
+const LABEL = {all:"All",soldier_tee:"Soldier Tee",games:"Games",remodel:"Remodel",money_admin:"Money & Admin",health:"Health"};
 
-function el(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
-function toast(msg){ var t=document.getElementById("toast"); t.textContent=msg; t.classList.add("on");
-  clearTimeout(t._h); t._h=setTimeout(function(){ t.classList.remove("on"); }, 1700); }
+let ASSETS = [], FILTER = "all";
+const draft = {}; // per-asset rating in progress
 
-function call(payload){
-  return fetch(API, { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(payload) })
-    .then(function(r){ return r.json(); });
+const $ = s => document.querySelector(s);
+const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function api(payload){
+  const r = await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  return r.json();
 }
 
-function render(){
-  var a = state.assets, f = state.filter;
-  var shown = f === "all" ? a : a.filter(function(x){ return x.project === f; });
+async function load(){
+  const [list, ins] = await Promise.all([api({action:"list"}), api({action:"insights"})]);
+  ASSETS = (list.assets || []);
+  const spent = ASSETS.reduce((s,a)=>s+(Number(a.credits)||0),0);
+  $("#sub").textContent = ASSETS.length + " assets filed · " + spent + " integration credits spent";
+  renderCoach(ins);
+  renderChips();
+  renderList();
+}
 
-  var counts = { pending:0, approved:0, rejected:0, refine:0 }, credits = 0;
-  a.forEach(function(x){ if(counts[x.status]!=null) counts[x.status]++; credits += Number(x.credits)||0; });
-
-  document.getElementById("sub").textContent =
-    a.length + " assets filed · " + credits + " integration credits spent";
-
-  var st = document.getElementById("stats"); st.innerHTML = "";
-  [["pending","Pending",counts.pending],["approved","Approved",counts.approved],
-   ["refine","Refine",counts.refine],["rejected","Rejected",counts.rejected],
-   ["credits","Credits",credits]].forEach(function(row){
-    var d = el("div","stat"); d.appendChild(el("b",null,String(row[2]))); d.appendChild(el("span",null,row[1])); st.appendChild(d);
-  });
-
-  var ch = document.getElementById("chips"); ch.innerHTML = "";
-  PROJECTS.forEach(function(p){
-    var c = el("div","chip" + (state.filter===p[0]?" on":""), p[1]);
-    c.onclick = function(){ state.filter = p[0]; render(); };
-    ch.appendChild(c);
-  });
-
-  var main = document.getElementById("main"); main.innerHTML = "";
-  if (!shown.length){
-    main.appendChild(el("div","empty", a.length
-      ? "Nothing filed under " + (LABEL[f]||f) + " yet."
-      : "No content filed yet. When the burn runs, every asset lands here with the brief it answered."));
+function renderCoach(ins){
+  const box = $("#coach"), stats = $("#stats"), attr = $("#attr");
+  if(!ins || !ins.rated){
+    box.innerHTML = '<p class="none">Nothing rated yet. Rate a few assets and this tells you whether the brief or the worker was the problem.</p>';
+    stats.innerHTML = ""; attr.innerHTML = "";
     return;
   }
+  const a = ins.attribution || {};
+  box.innerHTML = '<p>' + esc(a.coach || "Keep rating and the pattern becomes clear.") + '</p>';
 
-  shown.forEach(function(x){
-    var card = el("div","card");
-    var img = el("img","thumb"); img.src = x.thumb_url || x.file_url; img.loading = "lazy";
-    img.alt = x.title || ""; card.appendChild(img);
+  const tc = ins.tier_counts || {};
+  stats.innerHTML = ["S","A","B","C","D"].map(t =>
+    '<div class="stat"><b>' + (tc[t]||0) + '</b><span>' + t + '</span></div>').join("");
 
-    var body = el("div","body");
-    var row = el("div","row");
-    row.appendChild(el("span","tag", LABEL[x.project] || x.project));
-    row.appendChild(el("span","status s-" + (x.status||"pending"), x.status || "pending"));
-    body.appendChild(row);
-
-    body.appendChild(el("h2", null, x.title || "Untitled"));
-    if (x.brief) body.appendChild(el("p","brief", x.brief));
-    body.appendChild(el("div","meta", [x.model, x.credits ? x.credits+" credits" : "", x.cycle]
-      .filter(Boolean).join(" · ")));
-
-    if (x.verdict_note) body.appendChild(el("div","note", x.verdict_note));
-
-    var acts = el("div","acts");
-    [["approved","Approve","a"],["refine","Refine","r"],["rejected","Reject","x"]].forEach(function(b){
-      var btn = el("div","act " + b[2] + (x.status===b[0]?" sel":""), b[1]);
-      btn.onclick = function(){
-        var note = "";
-        if (b[0] !== "approved"){
-          note = prompt(b[0] === "refine" ? "What should be refined?" : "Why reject it?", x.verdict_note || "") || "";
-          if (!note.trim()) return;
-        }
-        call({ action:"verdict", id:x.id, status:b[0], note:note }).then(function(r){
-          if (!r.success){ toast("Could not save"); return; }
-          x.status = r.asset.status; x.verdict_note = r.asset.verdict_note;
-          render(); toast("Marked " + b[0]);
-        });
-      };
-      acts.appendChild(btn);
-    });
-    body.appendChild(acts);
-
-    var open = el("a","open","Open full file"); open.href = x.file_url; open.target = "_blank";
-    open.rel = "noopener"; body.appendChild(open);
-
-    card.appendChild(body); main.appendChild(card);
-  });
+  attr.innerHTML =
+    '<div><b>' + (a.brief_problem||0) + '</b><span>Brief was vague</span></div>' +
+    '<div><b>' + (a.worker_problem||0) + '</b><span>Worker missed</span></div>' +
+    '<div><b>' + (a.both_strong||0) + '</b><span>Both landed</span></div>';
 }
 
-call({ action:"list" }).then(function(r){
-  state.assets = (r && r.assets) || [];
-  render();
-}).catch(function(){
-  document.getElementById("main").appendChild(el("div","empty","Could not load the board. Check connection and reload."));
-});
+function renderChips(){
+  $("#chips").innerHTML = PROJECTS.map(p =>
+    '<button class="chip' + (p===FILTER?' on':'') + '" data-p="' + p + '">' + LABEL[p] + '</button>').join("");
+  $("#chips").querySelectorAll(".chip").forEach(b =>
+    b.onclick = () => { FILTER = b.dataset.p; renderChips(); renderList(); });
+}
+
+function renderList(){
+  const items = FILTER === "all" ? ASSETS : ASSETS.filter(a => a.project === FILTER);
+  if(!items.length){
+    $("#list").innerHTML = '<div class="empty">Nothing filed for this project yet.</div>';
+    return;
+  }
+  $("#list").innerHTML = items.map(a => cardHTML(a)).join("");
+  items.forEach(a => wire(a));
+}
+
+function cardHTML(a){
+  const d = draft[a.id] || {};
+  const scores = DIMS.map(([k]) => {
+    const v = a["score_"+k];
+    return v ? '<span class="s">' + k.slice(0,4) + ' <b>' + v + '</b></span>' : "";
+  }).join("");
+  const tier = a.tier || "";
+  return '' +
+  '<div class="card" data-id="' + a.id + '">' +
+    (a.thumb_url || a.file_url ? '<img class="thumb" src="' + esc(a.thumb_url || a.file_url) + '" alt="">' : '') +
+    '<div class="body">' +
+      '<div class="meta">' +
+        '<span class="tag">' + esc(LABEL[a.project] || a.project) + '</span>' +
+        '<span class="kind">' + esc(a.kind || "image") + '</span>' +
+        '<span class="tier ' + tier + '">' + (tier || "–") + '</span>' +
+      '</div>' +
+      '<h2 class="title">' + esc(a.title) + '</h2>' +
+      '<p class="brief">' + esc(a.brief) + '</p>' +
+      (a.verdict_note ? '<p class="note">' + esc(a.verdict_note) + '</p>' : '') +
+      (scores ? '<div class="scorebar">' + scores + '</div>' : '') +
+      '<div class="acts">' +
+        '<button class="ok" data-act="approved">Approve</button>' +
+        '<button class="rf" data-act="refine">Refine</button>' +
+        '<button class="rj" data-act="rejected">Reject</button>' +
+      '</div>' +
+      '<button class="rate-toggle">Rate it</button>' +
+      '<div class="rater">' +
+        DIMS.map(([k,label]) =>
+          '<div class="dim" data-dim="' + k + '"><span class="n">' + label + '</span>' +
+          [1,2,3,4,5].map(n => '<button class="b" data-n="' + n + '">' + n + '</button>').join("") +
+          '</div>').join("") +
+        '<textarea placeholder="What worked, what missed, what to say differently next time"></textarea>' +
+        '<button class="save">Save rating</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function wire(a){
+  const el = document.querySelector('.card[data-id="' + a.id + '"]');
+  if(!el) return;
+
+  el.querySelectorAll("[data-act]").forEach(b => {
+    b.onclick = async () => {
+      const status = b.dataset.act;
+      let note = "";
+      if(status !== "approved"){
+        note = prompt(status === "refine" ? "What should change?" : "Why reject it?") || "";
+        if(!note.trim()) return;
+      }
+      b.disabled = true;
+      const r = await api({action:"verdict", id:a.id, status, note});
+      if(r.success) load(); else { alert(r.error || "Failed"); b.disabled = false; }
+    };
+  });
+
+  const toggle = el.querySelector(".rate-toggle");
+  const rater = el.querySelector(".rater");
+  toggle.onclick = () => rater.classList.toggle("on");
+
+  draft[a.id] = draft[a.id] || {};
+  el.querySelectorAll(".dim").forEach(row => {
+    const k = row.dataset.dim;
+    row.querySelectorAll(".b").forEach(b => {
+      b.onclick = () => {
+        draft[a.id][k] = Number(b.dataset.n);
+        row.querySelectorAll(".b").forEach(x => x.classList.toggle("on", x === b));
+      };
+    });
+  });
+
+  el.querySelector(".save").onclick = async (e) => {
+    const scores = draft[a.id] || {};
+    if(!Object.keys(scores).length){ alert("Give at least one score."); return; }
+    const note = el.querySelector("textarea").value;
+    e.target.disabled = true;
+    const r = await api({action:"rate", id:a.id, scores, note});
+    if(r.success) load(); else { alert(r.error || "Failed"); e.target.disabled = false; }
+  };
+}
+
+load();
 </script>
 </body>
 </html>
