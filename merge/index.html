@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#0a0f14" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>NEON WASTELAND: MERGE PROTOCOL</title>
+<style>
+  html,body{margin:0;padding:0;background:#0a0f14;overflow:hidden;height:100%;
+    font-family:ui-rounded,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  #wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+  #hud{flex:0 0 auto;display:flex;gap:8px;padding:10px 12px;align-items:center;
+    background:linear-gradient(#111a22,#0a0f14);border-bottom:1px solid #1e2b36;color:#dbe7f0}
+  .stat{display:flex;flex-direction:column;line-height:1.1}
+  .stat b{font-size:15px;color:#eaf4ff}
+  .stat span{font-size:9px;letter-spacing:.09em;color:#5d7488;text-transform:uppercase}
+  #hud .spacer{flex:1}
+  #coins{color:#ffd45e}
+  #base{color:#6ee7ff}
+  #stage{flex:1 1 auto;position:relative;overflow:hidden}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  #hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:11px;
+    color:#7e93a6;pointer-events:none;text-shadow:0 1px 3px #000}
+  #evolve{position:absolute;inset:0;display:none;place-items:center;background:rgba(4,8,12,.86);
+    backdrop-filter:blur(3px);z-index:20}
+  #evolve.on{display:grid}
+  #evolve .box{text-align:center;padding:16px}
+  #evolve h2{margin:0 0 4px;font-size:17px;color:#ffd45e;letter-spacing:.06em}
+  #evolve p{margin:0 0 14px;font-size:11px;color:#8fa5b8}
+  #cards{display:flex;gap:12px}
+  .card{width:132px;border-radius:14px;padding:12px 10px;cursor:pointer;
+    border:2px solid #24384a;background:#0e1720;transition:transform .12s,border-color .12s}
+  .card:active{transform:scale(.96)}
+  .card.ember{border-color:#ff7a3d;box-shadow:0 0 18px rgba(255,122,61,.35)}
+  .card.frost{border-color:#4fd1ff;box-shadow:0 0 18px rgba(79,209,255,.35)}
+  .card .glyph{font-size:30px;line-height:1}
+  .card .nm{font-size:12px;font-weight:800;margin-top:6px;color:#eaf4ff}
+  .card .atk{font-size:10px;color:#9fb4c6;margin-top:2px}
+  .card .risk{font-size:9px;margin-top:6px;font-weight:800;letter-spacing:.05em}
+  .card.ember .risk{color:#ff9a6b}
+  .card.frost .risk{color:#7fdcff}
+  #toast{position:absolute;top:50%;left:0;right:0;text-align:center;pointer-events:none;
+    font-size:20px;font-weight:900;color:#fff;opacity:0;transition:opacity .25s;
+    text-shadow:0 0 16px #6ee7ff,0 2px 6px #000;z-index:15}
+  #toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div class="stat"><b id="wave">1</b><span>Wave</span></div>
+    <div class="stat"><b id="base">20</b><span>Core</span></div>
+    <div class="spacer"></div>
+    <div class="stat" style="text-align:right"><b id="coins">0</b><span>Scrap</span></div>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="toast"></div>
+    <div id="hint">Drag a unit onto an identical unit to merge</div>
+    <div id="evolve">
+      <div class="box">
+        <h2>EVOLVING…</h2>
+        <p>Choose the mutation. A failed splice burns the attempt.</p>
+        <div id="cards"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+"use strict";
+
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+const stage = document.getElementById("stage");
+
+const COLS = 6, ROWS = 10;
+let CELL = 48, OX = 0, OY = 0, DPR = 1;
+
+// ---------- path (S-shape), in grid coords ----------
+const PATH = [
+  {c:0,r:-1},{c:0,r:1},{c:4,r:1},{c:4,r:4},
+  {c:1,r:4},{c:1,r:7},{c:5,r:7},{c:5,r:10}
+];
+function pathCells() {
+  const set = new Set();
+  for (let i = 0; i < PATH.length - 1; i++) {
+    const a = PATH[i], b = PATH[i+1];
+    const dc = Math.sign(b.c-a.c), dr = Math.sign(b.r-a.r);
+    let c = a.c, r = a.r;
+    set.add(c+","+r);
+    while (c !== b.c || r !== b.r) { c += dc; r += dr; set.add(c+","+r); }
+  }
+  return set;
+}
+const BLOCKED = pathCells();
+const isBuildable = (c,r) => c>=0 && c<COLS && r>=0 && r<ROWS && !BLOCKED.has(c+","+r);
+
+// ---------- state ----------
+const MAX_LVL = 5;
+const VARIANTS = {
+  base:  { name:"Frame",  ring:"#6ee7ff", body:"#2b6f8f", trim:"#6ee7ff", dmg:1.0,  rate:1.0,  range:2.2 },
+  ember: { name:"Ember",  ring:"#ff7a3d", body:"#8f3b1e", trim:"#ffb27a", dmg:2.4,  rate:0.85, range:2.4 },
+  frost: { name:"Frost",  ring:"#4fd1ff", body:"#1e5f8f", trim:"#bde9ff", dmg:1.5,  rate:1.45, range:2.9 }
+};
+
+let units = [];       // {c,r,lvl,variant,cool,pop,spawn}
+let enemies = [];     // {t,hp,max,spd,lvl,color}
+let coins = 0, core = 20, wave = 1, running = true;
+let drag = null;      // {unit, x, y}
+let sel = null;       // selected unit
+let fx = [];          // visual effects {x,y,life,kind,color,ang}
+let toasts = [];
+let spawnTimer = 0, spawnLeft = 0, waveGap = 0;
+
+const S = {
+  coinsEl: document.getElementById("coins"),
+  coreEl: document.getElementById("base"),
+  waveEl: document.getElementById("wave"),
+  toast: document.getElementById("toast"),
+  evolve: document.getElementById("evolve"),
+  cards: document.getElementById("cards"),
+  hint: document.getElementById("hint")
+};
+
+// ---------- layout ----------
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const w = stage.clientWidth, h = stage.clientHeight;
+  cv.width = Math.floor(w * DPR); cv.height = Math.floor(h * DPR);
+  cv.style.width = w + "px"; cv.style.height = h + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  CELL = Math.min(w / COLS, h / ROWS);
+  OX = (w - CELL * COLS) / 2;
+  OY = (h - CELL * ROWS) / 2;
+}
+window.addEventListener("resize", resize);
+
+const cx = c => OX + (c + 0.5) * CELL;
+const cy = r => OY + (r + 0.5) * CELL;
+
+function pathPoint(t) {
+  // t in 0..1 along the polyline
+  const pts = PATH.map(p => ({ x: cx(p.c), y: cy(p.r) }));
+  let total = 0; const segs = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = Math.hypot(pts[i+1].x-pts[i].x, pts[i+1].y-pts[i].y);
+    segs.push(d); total += d;
+  }
+  let target = t * total;
+  for (let i = 0; i < segs.length; i++) {
+    if (target <= segs[i]) {
+      const f = segs[i] ? target / segs[i] : 0;
+      return { x: pts[i].x + (pts[i+1].x-pts[i].x)*f,
+               y: pts[i].y + (pts[i+1].y-pts[i].y)*f };
+    }
+    target -= segs[i];
+  }
+  return pts[pts.length-1];
+}
+
+// ---------- units ----------
+function newUnit(c, r, lvl=1, variant="base") {
+  return { c, r, lvl, variant, cool: 0, pop: 1.6, spawn: 0 };
+}
+function unitAt(c, r) { return units.find(u => u.c === c && u.r === r); }
+function statsFor(u) {
+  const v = VARIANTS[u.variant] || VARIANTS.base;
+  const m = Math.pow(1.55, u.lvl - 1);
+  return { dmg: v.dmg * m, rate: v.rate * (1 + (u.lvl-1)*0.10), range: v.range + (u.lvl-1)*0.16 };
+}
+
+function placeStarters() {
+  const spots = [];
+  for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) if (isBuildable(c,r)) spots.push({c,r});
+  // two adjacent-ish starters so the first merge is discoverable
+  const a = spots[Math.floor(spots.length*0.25)];
+  let b = spots[Math.floor(spots.length*0.42)];
+  units.push(newUnit(a.c, a.r, 1));
+  units.push(newUnit(b.c, b.r, 1));
+}
+
+function toast(text) {
+  S.toast.textContent = text;
+  S.toast.classList.add("on");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => S.toast.classList.remove("on"), 900);
+}
+
+// ---------- merge ----------
+function tryMerge(from, to) {
+  if (!from || !to || from === to) return false;
+  if (from.lvl !== to.lvl || from.variant !== to.variant) { toast("MUST MATCH"); return false; }
+  if (from.lvl >= MAX_LVL) { toast("MAX TIER"); return false; }
+
+  const lvl = from.lvl + 1;
+  units = units.filter(u => u !== from);
+  to.lvl = lvl;
+  to.pop = 2.2;
+  to.cool = 0;
+
+  burst(cx(to.c), cy(to.r), VARIANTS[to.variant].ring, 16);
+  if (lvl === 3) { setTimeout(() => openEvolution(to), 380); }
+  else toast("LV " + lvl);
+  return true;
+}
+
+// ---------- evolution ----------
+const CARDS = [
+  { key:"ember", glyph:"🔥", name:"Ember Frame", atk:"ATK ×2.4", risk:"75% SPLICE", chance:0.75 },
+  { key:"frost", glyph:"❄", name:"Frost Frame", atk:"ATK ×1.5, FAST", risk:"90% SPLICE", chance:0.90 }
+];
+let evolving = null;
+
+function openEvolution(unit) {
+  evolving = unit;
+  S.cards.innerHTML = "";
+  CARDS.forEach(card => {
+    const el = document.createElement("div");
+    el.className = "card " + card.key;
+    el.innerHTML = `<div class="glyph">${card.glyph}</div>
+      <div class="nm">${card.name}</div>
+      <div class="atk">${card.atk}</div>
+      <div class="risk">${card.risk}</div>`;
+    el.onclick = () => resolveEvolution(card);
+    S.cards.appendChild(el);
+  });
+  S.evolve.classList.add("on");
+}
+
+function resolveEvolution(card) {
+  S.evolve.classList.remove("on");
+  const u = evolving; evolving = null;
+  if (!u) return;
+  const ok = Math.random() <= card.chance;
+  if (ok) {
+    u.variant = card.key;
+    u.pop = 2.6;
+    burst(cx(u.c), cy(u.r), VARIANTS[card.key].ring, 28);
+    toast(card.name.toUpperCase() + "!");
+  } else {
+    u.lvl = Math.max(1, u.lvl - 1);
+    burst(cx(u.c), cy(u.r), "#ff4d4d", 18);
+    toast("SPLICE FAILED");
+  }
+}
+
+// ---------- fx ----------
+function burst(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = 40 + Math.random()*130;
+    fx.push({ x, y, vx: Math.cos(a)*s, vy: Math.sin(a)*s, life: .55, max:.55, color, kind:"dot" });
+  }
+  fx.push({ x, y, life:.45, max:.45, color, kind:"ring" });
+}
+function slash(x, y, color) {
+  fx.push({ x, y, life:.22, max:.22, color, kind:"slash", ang: Math.random()*Math.PI*2 });
+}
+
+// ---------- waves ----------
+function startWave() {
+  spawnLeft = 4 + wave * 2;
+  spawnTimer = 0;
+  S.waveEl.textContent = wave;
+}
+function spawnEnemy() {
+  const lvl = 1 + Math.floor(wave * 0.8);
+  const hp = 8 + wave * 6;
+  enemies.push({ t: 0, hp, max: hp, spd: 0.030 + Math.min(wave * 0.0016, 0.02), lvl });
+}
+
+// ---------- input ----------
+function pos(e) {
+  const r = cv.getBoundingClientRect();
+  const p = e.touches ? e.touches[0] : e;
+  return { x: p.clientX - r.left, y: p.clientY - r.top };
+}
+function cellFrom(x, y) {
+  const c = Math.floor((x - OX) / CELL), r = Math.floor((y - OY) / CELL);
+  return { c, r };
+}
+
+cv.addEventListener("pointerdown", e => {
+  const p = pos(e);
+  const { c, r } = cellFrom(p.x, p.y);
+  const u = unitAt(c, r);
+  if (u) { drag = { unit: u, x: p.x, y: p.y }; sel = u; }
+  else if (isBuildable(c, r) && coins >= 30 && !unitAt(c,r)) {
+    units.push(newUnit(c, r, 1));
+    coins -= 30; updateHud(); burst(cx(c), cy(r), "#6ee7ff", 10);
+  }
+});
+cv.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const p = pos(e); drag.x = p.x; drag.y = p.y;
+});
+cv.addEventListener("pointerup", e => {
+  if (!drag) return;
+  const p = pos(e);
+  const { c, r } = cellFrom(p.x, p.y);
+  const target = unitAt(c, r);
+  if (target && target !== drag.unit) tryMerge(drag.unit, target);
+  drag = null;
+});
+
+// ---------- hud ----------
+function updateHud() {
+  S.coinsEl.textContent = Math.floor(coins);
+  S.coreEl.textContent = Math.max(0, core);
+}
+
+// ---------- draw ----------
+function drawGrid() {
+  for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < ROWS; r++) {
+      const x = OX + c*CELL, y = OY + r*CELL;
+      const blocked = BLOCKED.has(c+","+r);
+      ctx.fillStyle = blocked ? "#12313f" : ((c+r)%2 ? "#182028" : "#141b22");
+      ctx.fillRect(x, y, CELL, CELL);
+      ctx.strokeStyle = blocked ? "#1d4a5e" : "#1e2a33";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x+0.5, y+0.5, CELL-1, CELL-1);
+    }
+  }
+  // path glow
+  ctx.save();
+  ctx.strokeStyle = "rgba(110,231,255,.16)";
+  ctx.lineWidth = CELL*0.5;
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.beginPath();
+  PATH.forEach((p,i) => i ? ctx.lineTo(cx(p.c), cy(p.r)) : ctx.moveTo(cx(p.c), cy(p.r)));
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawUnit(u, ox, oy) {
+  const v = VARIANTS[u.variant] || VARIANTS.base;
+  const x = ox !== undefined ? ox : cx(u.c);
+  const y = oy !== undefined ? oy : cy(u.r);
+  const pop = u.pop > 1 ? u.pop : 1;
+  const R = CELL * 0.30 * (1 + (u.lvl-1)*0.10) * pop;
+
+  // base ring
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y + R*0.55, R*0.95, 0, Math.PI*2);
+  ctx.fillStyle = v.ring + "22";
+  ctx.fill();
+  ctx.strokeStyle = v.ring;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
+  // body: chunky bevelled block, bigger and more armoured per level
+  ctx.save();
+  ctx.translate(x, y);
+  // shadow
+  ctx.beginPath();
+  ctx.ellipse(0, R*0.95, R*0.8, R*0.3, 0, 0, Math.PI*2);
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fill();
+
+  // torso
+  ctx.beginPath();
+  const tw = R*0.9, th = R*1.15;
+  roundRect(-tw/2, -th/2, tw, th, R*0.22);
+  ctx.fillStyle = v.body; ctx.fill();
+  ctx.strokeStyle = "#0a0f14"; ctx.lineWidth = Math.max(2, R*0.13); ctx.stroke();
+
+  // head
+  ctx.beginPath();
+  ctx.arc(0, -th*0.62, R*0.42, 0, Math.PI*2);
+  ctx.fillStyle = v.trim; ctx.fill();
+  ctx.strokeStyle = "#0a0f14"; ctx.lineWidth = Math.max(2, R*0.13); ctx.stroke();
+
+  // visor
+  ctx.beginPath();
+  ctx.rect(-R*0.28, -th*0.72, R*0.56, R*0.16);
+  ctx.fillStyle = "#0a0f14"; ctx.fill();
+  ctx.fillStyle = v.ring;
+  ctx.fillRect(-R*0.22, -th*0.70, R*0.44, R*0.07);
+
+  // shoulder armour scales with level
+  for (let i = 0; i < u.lvl - 1; i++) {
+    ctx.beginPath();
+    ctx.arc(0, -th*0.1 + i*R*0.30, R*0.55 + i*0.06*R, 0.15*Math.PI, 0.85*Math.PI);
+    ctx.strokeStyle = v.trim; ctx.lineWidth = Math.max(1.5, R*0.10); ctx.stroke();
+  }
+
+  // level pips
+  for (let i = 0; i < u.lvl; i++) {
+    ctx.beginPath();
+    ctx.arc(-R*0.42 + i*R*0.28, R*1.02, R*0.09, 0, Math.PI*2);
+    ctx.fillStyle = v.trim; ctx.fill();
+  }
+  ctx.restore();
+
+  // level tag
+  ctx.save();
+  ctx.font = `800 ${Math.max(9, CELL*0.20)}px ui-rounded,system-ui,sans-serif`;
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#eaf4ff";
+  ctx.strokeStyle = "#0a0f14"; ctx.lineWidth = 3;
+  const label = "Lv." + u.lvl;
+  ctx.strokeText(label, x, y - R*1.55);
+  ctx.fillText(label, x, y - R*1.55);
+  ctx.restore();
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+
+function drawEnemy(e) {
+  const p = pathPoint(e.t);
+  const R = CELL * 0.22;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  // spiky orb
+  ctx.beginPath();
+  const spikes = 8;
+  for (let i = 0; i < spikes*2; i++) {
+    const a = (i/(spikes*2)) * Math.PI*2;
+    const rad = i % 2 ? R*0.72 : R*1.18;
+    const x = Math.cos(a)*rad, y = Math.sin(a)*rad;
+    i ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#ff7a3d"; ctx.fill();
+  ctx.strokeStyle = "#0a0f14"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0,0,R*0.36,0,Math.PI*2);
+  ctx.fillStyle = "#2a0f06"; ctx.fill();
+  ctx.font = `800 ${Math.max(7,CELL*0.15)}px ui-rounded,system-ui,sans-serif`;
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillStyle="#ffd9c4"; ctx.fillText(e.lvl, 0, 0.5);
+  // hp bar
+  const w = R*2.2, h = Math.max(3, R*0.22);
+  ctx.fillStyle = "#2a0f06"; ctx.fillRect(-w/2, -R*1.55, w, h);
+  ctx.fillStyle = "#ff4d4d"; ctx.fillRect(-w/2, -R*1.55, w * Math.max(0,e.hp/e.max), h);
+  ctx.restore();
+}
+
+function drawFx() {
+  fx = fx.filter(f => f.life > 0);
+  for (const f of fx) {
+    const k = f.life / f.max;
+    if (f.kind === "dot") {
+      f.x += f.vx * 0.016; f.y += f.vy * 0.016;
+      ctx.globalAlpha = k;
+      ctx.beginPath(); ctx.arc(f.x, f.y, 3.2*k + 1, 0, Math.PI*2);
+      ctx.fillStyle = f.color; ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if (f.kind === "ring") {
+      ctx.globalAlpha = k;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, (1-k) * CELL * 2.4 + 6, 0, Math.PI*2);
+      ctx.strokeStyle = f.color; ctx.lineWidth = 3*k + 1; ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if (f.kind === "slash") {
+      ctx.save();
+      ctx.translate(f.x, f.y); ctx.rotate(f.ang);
+      ctx.globalAlpha = k;
+      ctx.beginPath();
+      ctx.arc(0, 0, CELL*0.55, -0.5, 0.5);
+      ctx.strokeStyle = f.color; ctx.lineWidth = 4*k + 1; ctx.lineCap = "round";
+      ctx.stroke();
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+// ---------- loop ----------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  if (!running) return;
+
+  // spawn
+  if (spawnLeft > 0) {
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) { spawnEnemy(); spawnLeft--; spawnTimer = 0.85; }
+  } else if (enemies.length === 0) {
+    waveGap += dt;
+    if (waveGap > 1.6) { wave++; coins += 25 + wave*6; waveGap = 0; startWave(); updateHud(); }
+  }
+
+  // enemies advance
+  for (const e of enemies) e.t += e.spd * dt;
+  const reached = enemies.filter(e => e.t >= 1);
+  if (reached.length) {
+    core -= reached.length;
+    reached.forEach(e => burst(pathPoint(1).x, pathPoint(1).y, "#ff4d4d", 8));
+    enemies = enemies.filter(e => e.t < 1);
+    updateHud();
+    if (core <= 0) { running = false; toast("CORE BREACHED"); }
+  }
+
+  // units attack
+  for (const u of units) {
+    u.pop += (1 - u.pop) * Math.min(1, dt * 9);
+    const st = statsFor(u);
+    u.cool -= dt;
+    if (u.cool > 0) continue;
+    const ux = cx(u.c), uy = cy(u.r);
+    const range = st.range * CELL;
+    let best = null, bestT = -1;
+    for (const e of enemies) {
+      const p = pathPoint(e.t);
+      if (Math.hypot(p.x-ux, p.y-uy) <= range && e.t > bestT) { best = e; bestT = e.t; }
+    }
+    if (best) {
+      best.hp -= st.dmg;
+      u.cool = 0.85 / st.rate;
+      const p = pathPoint(best.t);
+      slash(p.x, p.y, (VARIANTS[u.variant]||VARIANTS.base).ring);
+      if (best.hp <= 0) {
+        coins += 6 + wave;
+        burst(p.x, p.y, "#ffb27a", 10);
+        enemies = enemies.filter(x => x !== best);
+        updateHud();
+      }
+    }
+  }
+
+  // update fx lifetimes
+  for (const f of fx) f.life -= dt;
+
+  // ---- render ----
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  drawGrid();
+  enemies.forEach(drawEnemy);
+  units.forEach(u => { if (!drag || drag.unit !== u) drawUnit(u); });
+  drawFx();
+  if (drag) drawUnit(drag.unit, drag.x, drag.y);
+
+  requestAnimationFrame(loop);
+}
+
+// ---------- boot ----------
+resize();
+placeStarters();
+startWave();
+updateHud();
+requestAnimationFrame(loop);
+
+// expose for verification
+window.__merge = { units: () => units, coins: () => coins, core: () => core,
+  tryMerge, unitAt, isBuildable, VARIANTS };
+})();
+</script>
+</body>
+</html>
