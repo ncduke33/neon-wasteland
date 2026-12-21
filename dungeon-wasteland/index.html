@@ -227,7 +227,10 @@
         <div class="detail" id="detail"></div>
         <div class="bfoot">
           <div class="goldsm"><div class="coin"></div><span id="bagGold">0</span></div>
-          <div class="sortbtn" id="sortBtn">SORT</div>
+          <div style="display:flex;gap:5px">
+            <div class="sortbtn" id="fuseBtn" style="background:linear-gradient(#6a3a8a,#3a2050);border-color:#a06af0;color:#f0e0ff">FUSE</div>
+            <div class="sortbtn" id="sortBtn">SORT</div>
+          </div>
         </div>
       </div>
     </div>
@@ -358,7 +361,7 @@ var G = {
   level: 1, xp: 0, xpNext: 40,
   bag: [], equipped: {},
   startedAt: Date.now(), running: false, over: false,
-  kills: 0, paused: false, tab:'equipment', filt:'all', sel:null,
+  kills: 0, paused: false, tab:'equipment', filt:'all', sel:null, essence: 0,
   floorType: 'combat', boss: null, invuln: 0, hitstop: 0
 };
 var DERIVED = {atk:12, def:5, hp:100, crit:5, spd:10, lifesteal:0};
@@ -783,7 +786,7 @@ function doAttack(){
     if(diff>1.15) return;
     var crit=Math.random()*100<DERIVED.crit;
     var dmg=Math.max(1,Math.round(DERIVED.atk*(crit?2.1:1)*rnd(0.9,1.12)-e.atk*0.15));
-    e.hp-=dmg; e.hit=0.18; hitAny=true;
+    e.hp-=dmg; e.hit=0.18; hitAny=true; flashEnemy(e);
     var wp=new THREE.Vector3(e.x,1.0,e.z);
     damageNumber(wp,dmg,crit);
     if(DERIVED.lifesteal>0){
@@ -794,6 +797,19 @@ function doAttack(){
   });
   if(hitAny){ G.hitstop=0.055; shake(0.16); }
   else shake(0.05);
+}
+function flashEnemy(e){
+  e.g.traverse(function(n){
+    if(n.material && n.material.emissive && n.userData._oe===undefined){
+      n.userData._oe=n.material.emissive.getHex();
+      n.userData._oi=n.material.emissiveIntensity;
+      n.material.emissive.setHex(0xffffff);
+      n.material.emissiveIntensity=1.6;
+      setTimeout(function(){
+        if(n.material){ n.material.emissive.setHex(n.userData._oe); n.material.emissiveIntensity=n.userData._oi; }
+      },110);
+    }
+  });
 }
 function killEnemy(e){
   G.kills++;
@@ -818,7 +834,17 @@ function killEnemy(e){
 }
 
 /* ---------------- bag ---------------- */
+function lootBeam(it){
+  if(!player) return;
+  var col=new THREE.Color(RARITY[it.rar].c);
+  var beam=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.16,2.6,10,1,true),
+    new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.55,side:THREE.DoubleSide}));
+  beam.position.copy(player.position); beam.position.y=1.3;
+  world.add(beam);
+  fx.push({m:beam,life:0.55,max:0.55,type:'beam'});
+}
 function addToBag(it){
+  lootBeam(it);
   if(G.bag.length>=35){ G.gold+=25; return; }
   G.bag.push(it);
   popup('+ '+it.name+'  ('+RARITY[it.rar].n+')', RARITY[it.rar].c);
@@ -836,7 +862,37 @@ function equipFrom(item){
 function salvage(item){
   var i=G.bag.indexOf(item); if(i<0) return;
   G.bag.splice(i,1);
-  G.gold += 6+item.rar*9;
+  var ess=(item.rar+1)*3;
+  G.essence += ess;                 /* zero-loss salvage: essence is permanent */
+  G.gold += 4+item.rar*6;
+  popup('+'+ess+' ESSENCE','#b06af0');
+  renderBag(); refreshHUD(); saveMeta();
+}
+function saveMeta(){
+  try{ localStorage.setItem('dw_essence', String(G.essence)); }catch(e){}
+}
+function loadMeta(){
+  try{ var v=localStorage.getItem('dw_essence'); if(v!=null) G.essence=parseInt(v)||0; }catch(e){}
+}
+
+/* 3:1 fusion — three of the same slot and rarity become one of the next tier */
+function fuseReady(){
+  var map={};
+  G.bag.forEach(function(it){
+    var k=it.slot+'|'+it.rar;
+    (map[k]=map[k]||[]).push(it);
+  });
+  for(var k in map){ if(map[k].length>=3 && map[k][0].rar<4) return map[k]; }
+  return null;
+}
+function doFuse(){
+  var trio=fuseReady();
+  if(!trio){ popup('NEED 3 OF THE SAME SLOT + RARITY','#ff6a5a'); return; }
+  var base=trio[0], next=base.rar+1;
+  trio.slice(0,3).forEach(function(it){ var i=G.bag.indexOf(it); if(i>=0) G.bag.splice(i,1); });
+  var out=makeItem(G.floor+next, next, base.slot);
+  G.bag.push(out);
+  lootBeam(out); popup('FUSED → '+RARITY[next].n, RARITY[next].c);
   renderBag(); refreshHUD();
 }
 
@@ -886,7 +942,8 @@ function renderBag(){
   var sb=document.getElementById('statBlock');
   sb.innerHTML=
     row('Health',G.maxHp)+row('Mana',G.maxMana)+row('Attack',DERIVED.atk)+
-    row('Critical',DERIVED.crit+'%')+row('Defense',DERIVED.def)+row('Speed',DERIVED.spd);
+    row('Critical',DERIVED.crit+'%')+row('Defense',DERIVED.def)+row('Speed',DERIVED.spd)+
+    row('Essence',G.essence);
   document.getElementById('eqLv').textContent='LV. '+G.level;
   document.getElementById('eqEmoji').textContent = G.equipped.mainhand? G.equipped.mainhand.icon : '🗡️';
 
@@ -1010,17 +1067,40 @@ document.getElementById('bMAP').onclick=function(){
   document.getElementById('mapBody').innerHTML=rows;
   openPanel('pMap');
 };
+var shopOffers=null;
+function rollShop(){
+  shopOffers=[];
+  for(var i=0;i<3;i++) shopOffers.push(makeItem(G.floor+1, ri(1,4)));
+}
 document.getElementById('bEVT').onclick=function(){
-  document.getElementById('evtBody').innerHTML=
-    '<div class="big">🎪 WANDERING MERCHANT</div>'+
-    '<div class="hint">Sells one sealed relic. Price rises with your floor.</div>'+
-    '<div class="dbtns" style="margin-top:10px"><div class="dbtn eq" id="buyBtn">BUY FOR '+(60+G.floor*25)+' GOLD</div></div>';
-  document.getElementById('buyBtn').onclick=function(){
-    var price=60+G.floor*25;
-    if(G.gold<price){ popup('NOT ENOUGH GOLD','#ff6a5a'); return; }
-    G.gold-=price;
-    var it=makeItem(G.floor+2, ri(2,4));
-    addToBag(it); refreshHUD(); closePanels();
+  if(!shopOffers) rollShop();
+  var h='<div class="big">🎪 WANDERING MERCHANT</div>';
+  shopOffers.forEach(function(it,i){
+    var price=45+it.rar*55+G.floor*12;
+    h+='<div class="listrow" style="border-color:'+RARITY[it.rar].c+'">'+
+       '<span>'+it.icon+'</span><b style="color:'+RARITY[it.rar].c+'">'+it.name+'</b>'+
+       '<span style="color:#a08850;font-size:8px">'+RARITY[it.rar].n+'</span>'+
+       '<span style="margin-left:auto">'+price+'g</span>'+
+       '<span class="sortbtn" style="padding:3px 8px;font-size:8px" data-buy="'+i+'">BUY</span></div>';
+  });
+  h+='<div class="dbtns" style="margin-top:8px">'+
+     '<div class="dbtn sl" id="rerollBtn">REROLL ('+(40+G.floor*10)+'g)</div></div>';
+  document.getElementById('evtBody').innerHTML=h;
+  document.querySelectorAll('[data-buy]').forEach(function(b){
+    b.onclick=function(){
+      var it=shopOffers[parseInt(b.dataset.buy)];
+      var price=45+it.rar*55+G.floor*12;
+      if(G.gold<price){ popup('NOT ENOUGH GOLD','#ff6a5a'); return; }
+      G.gold-=price; addToBag(it);
+      shopOffers.splice(parseInt(b.dataset.buy),1);
+      refreshHUD(); closePanels();
+    };
+  });
+  document.getElementById('rerollBtn').onclick=function(){
+    var c=40+G.floor*10;
+    if(G.gold<c){ popup('NOT ENOUGH GOLD','#ff6a5a'); return; }
+    G.gold-=c; rollShop(); refreshHUD();
+    document.getElementById('bEVT').onclick();
   };
   openPanel('pEvt');
 };
@@ -1047,6 +1127,7 @@ document.querySelectorAll('.stab').forEach(function(s){
     s.classList.add('on'); G.tab=s.dataset.tab; renderTabBody();
   };
 });
+document.getElementById('fuseBtn').onclick=function(){ doFuse(); };
 document.getElementById('sortBtn').onclick=function(){
   G.bag.sort(function(a,b){ return b.rar-a.rar || itemScore(b)-itemScore(a); });
   renderBag(); popup('SORTED');
@@ -1094,7 +1175,7 @@ function sweep(arcWidth, radius, dmgMult, colour){
     }
     var crit=Math.random()*100<DERIVED.crit;
     var dmg=Math.max(1,Math.round(DERIVED.atk*dmgMult*(crit?2.1:1)*rnd(0.92,1.1)-e.atk*0.15));
-    e.hp-=dmg; e.hit=0.18; any=true;
+    e.hp-=dmg; e.hit=0.18; any=true; flashEnemy(e);
     damageNumber(new THREE.Vector3(e.x,1.0,e.z), dmg, crit);
     if(DERIVED.lifesteal>0) G.hp=Math.min(G.maxHp,G.hp+Math.max(1,Math.round(dmg*DERIVED.lifesteal/100)));
     if(e.hp<=0) killEnemy(e);
@@ -1167,7 +1248,9 @@ function winRun(){
       '<div class="listrow">Floor reached <b>'+G.floor+'</b></div>'+
       '<div class="listrow">Kills <b>'+G.kills+'</b></div>'+
       '<div class="listrow">Gold <b>'+G.gold+'</b></div>'+
-      '<div class="hint" style="margin-top:8px">The Wasteland remembers.</div>'+
+      '<div class="listrow">Essence kept <b>'+G.essence+'</b></div>'+
+      '<div class="listrow">Attack Power <b>'+DERIVED.atk+'</b></div>'+
+      '<div class="hint" style="margin-top:8px">Essence is permanent. The Wasteland remembers.</div>'+
       '<div class="dbtns" style="margin-top:10px"><div class="dbtn eq" id="againBtn">RUN AGAIN</div></div>';
     document.getElementById('againBtn').onclick=function(){ location.reload(); };
     openPanel('pSet');
@@ -1265,6 +1348,7 @@ function step(dt){
   /* fx */
   for(var i=fx.length-1;i>=0;i--){
     var f=fx[i]; f.life-=dt;
+    if(f.type==='beam'){ f.m.material.opacity=Math.max(0,f.life/f.max*0.55); f.m.scale.y=1+(1-f.life/f.max)*0.6; f.m.rotation.y+=dt*2; }
     if(f.type==='arc'){ f.m.material.opacity=Math.max(0,f.life/f.max*0.85); f.m.scale.setScalar(1+(1-f.life/f.max)*0.5); }
     if(f.life<=0){ world.remove(f.m); fx.splice(i,1); }
   }
@@ -1290,6 +1374,7 @@ function gameOver(){
 /* ---------------- boot ---------------- */
 function boot(){
   resize();
+  loadMeta();
   recompute();
   /* starting kit so the character is never bare */
   var starter=makeItem(1,1,'mainhand'); starter.name='Rusted Shortsword';
@@ -1322,6 +1407,9 @@ window.DW={
   setWanted:function(n){ G.wanted=n; refreshHUD(); },
   rooms:function(){return rooms.length},
   useSkill:useSkill, chests:function(){return chests.length},
+  fuse:doFuse, fuseReady:function(){return !!fuseReady()},
+  essence:function(){return G.essence},
+  shop:function(){ document.getElementById('bEVT').onclick(); return shopOffers?shopOffers.length:0; },
   openChest:function(){ if(chests[0]) openChest(chests[0]); return chests.length; },
   camera:function(){return camera.position.clone()},
   player:function(){return playerPos.clone()}
