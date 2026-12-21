@@ -976,6 +976,17 @@ function spawnEnemies(floor,isBoss){
   });
   if(isBoss) spots=[[rooms[rooms.length-1].x+Math.floor(rooms[rooms.length-1].w/2),
                      rooms[rooms.length-1].y+Math.floor(rooms[rooms.length-1].h/2)]];
+  /* always seed enemies in the player's starting room so there is a visible
+     next action the moment the floor loads. Enemies cannot path around walls,
+     so a target in another room is effectively unreachable. */
+  var r0=rooms[0];
+  for(var s0=0;s0<2;s0++){
+    var ex=r0.x+1+Math.floor(Math.random()*Math.max(1,r0.w-2));
+    var ey=r0.y+1+Math.floor(Math.random()*Math.max(1,r0.h-2));
+    if(Math.abs(ex-Math.floor(r0.x+r0.w/2))<1 && Math.abs(ey-Math.floor(r0.y+r0.h/2))<1) ex+=1;
+    var seedE=makeEnemy(floor,false,ex,ey);
+    enemies.push(seedE); world.add(seedE.g);
+  }
   for(var i=0;i<count && spots.length;i++){
     var sp=spots.splice(Math.floor(Math.random()*spots.length),1)[0];
     var isB = isBoss && i===0;
@@ -1659,7 +1670,8 @@ function step(dt){
     if(d>0.95){
       var nx=e.x+(dx/d)*e.spd*dt, nz=e.z+(dz/d)*e.spd*dt;
       var tx=Math.round(nx+MAPN/2), ty=Math.round(nz+MAPN/2);
-      if(grid[tx]&&grid[tx][ty]===0){ e.x=nx; e.z=nz; }
+      if(grid[tx]&&grid[tx][ty]===0){ e.x=nx; e.z=nz; e.stuck=0; }
+      else { e.stuck=(e.stuck||0)+1; if(e.stuck>45){ /* sidestep to unstick */ e.x+=Math.cos(performance.now()*0.001+e.x)*0.02; } }
       e.g.position.z=e.z;
       e.g.rotation.y=Math.atan2(dx,dz);
       e.g.position.y=Math.abs(Math.sin(performance.now()*0.01+e.x))*0.03;
