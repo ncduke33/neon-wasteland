@@ -32,7 +32,7 @@
   .clock i{width:9px;height:9px;border:1.6px solid #d8c9a8;border-radius:50%;display:inline-block}
 
   /* ---------- wanted ---------- */
-  .wanted{position:absolute;top:calc(70px + env(safe-area-inset-top));left:10px;
+  .wanted{pointer-events:none;position:absolute;top:calc(70px + env(safe-area-inset-top));left:10px;
     background:linear-gradient(#3a1d10,#22100a);border:2px solid #8a5a24;border-radius:7px;
     padding:3px 7px;display:flex;align-items:center;gap:5px;box-shadow:0 2px 8px #000a}
   .wanted span{font-size:8.5px;letter-spacing:1.4px;color:#e8b96a;font-weight:700}
@@ -40,15 +40,15 @@
   .wanted .st.on{color:#ff4d3d;text-shadow:0 0 6px #ff2a1a}
 
   /* ---------- top right ---------- */
-  .tr{position:absolute;top:calc(8px + env(safe-area-inset-top));right:10px;
+  .tr{position:absolute;top:calc(8px + env(safe-area-inset-top));right:10px;pointer-events:auto;
     display:flex;flex-direction:column;align-items:flex-end;gap:5px}
   .gold{display:flex;align-items:center;gap:5px;background:linear-gradient(#3a2a12,#22160a);
     border:2px solid #8a6a24;border-radius:14px;padding:2px 9px 2px 4px;box-shadow:0 2px 8px #000a}
   .coin{width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe28a,#c99312);
     border:1.4px solid #7a5a08}
   .gold b{font-size:12.5px;color:#ffdf9a}
-  .rtbtns{display:flex;gap:6px}
-  .rbtn{width:31px;height:31px;border-radius:50%;background:linear-gradient(#4a3418,#241608);
+  .rtbtns{display:flex;gap:6px;pointer-events:auto}
+  .rbtn{pointer-events:auto;cursor:pointer;width:31px;height:31px;border-radius:50%;background:linear-gradient(#4a3418,#241608);
     border:2px solid #8a6a24;display:grid;place-items:center;font-size:13px;box-shadow:0 2px 7px #000a}
 
   /* ---------- floor banner ---------- */
@@ -63,6 +63,14 @@
     color:#ffe9b0;text-shadow:0 2px 8px #000,0 0 22px #ff8a1a88}
 
   /* ---------- bottom bar ---------- */
+  .attackwrap{position:absolute;right:14px;bottom:calc(150px + env(safe-area-inset-bottom));
+    pointer-events:auto}
+  .atk{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;
+    background:radial-gradient(circle at 38% 32%,#ff8a5a,#b02a1a 62%,#6a1408);
+    border:3px solid #ffcf6a;box-shadow:0 5px 0 #4a0e04,0 8px 22px #0009,inset 0 2px 10px #ffb08088}
+  .atk span{font-size:30px;filter:drop-shadow(0 2px 3px #000)}
+  .atk:active{transform:translateY(4px);box-shadow:0 1px 0 #4a0e04,0 3px 10px #0009}
+  .atk.cool{filter:grayscale(.6) brightness(.7)}
   .skills{position:absolute;right:10px;bottom:calc(64px + env(safe-area-inset-bottom));
     display:flex;flex-direction:column;gap:6px;pointer-events:auto}
   .sk{width:44px;height:44px;border-radius:50%;position:relative;display:grid;place-items:center;
@@ -178,6 +186,7 @@
     </div>
   </div>
   <div class="floorban" id="floorban"><div class="tape"><div>WARNING</div></div><div class="sub" id="fbSub">DANGEROUS AREA</div></div>
+  <div class="attackwrap"><div class="atk" id="btnAtk"><span>⚔</span></div></div>
   <div class="skills" id="skillBar">
     <div class="sk" id="skRend"><div class="ic">🌀</div><div class="lb">REND</div><div class="cd"></div></div>
     <div class="sk" id="skDash"><div class="ic">💨</div><div class="lb">DASH</div><div class="cd"></div></div>
@@ -1340,6 +1349,7 @@ document.getElementById('btnSearch').onclick=function(){
   else popup('NO ENEMIES LEFT','#a08850');
 };
 document.getElementById('btnFight').onclick=function(){ doAttack(); };
+document.getElementById('btnAtk').onclick=function(){ doAttack(); };
 document.querySelectorAll('.stab').forEach(function(s){
   s.onclick=function(){
     document.querySelectorAll('.stab').forEach(function(x){x.classList.remove('on')});
@@ -1515,6 +1525,8 @@ function step(dt){
   var _sc=false;
   for(var _k in SKILLS){ if(SKILLS[_k].cd>0){ SKILLS[_k].cd=Math.max(0,SKILLS[_k].cd-dt); _sc=true; } }
   if(_sc) refreshSkills();
+  var ab=document.getElementById('btnAtk');
+  if(ab){ if(attackCd>0) ab.classList.add('cool'); else ab.classList.remove('cool'); }
   if(G.invuln>0) G.invuln-=dt;
 
   /* player move */
