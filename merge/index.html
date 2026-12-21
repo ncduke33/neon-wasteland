@@ -45,6 +45,22 @@
     font-size:20px;font-weight:900;color:#fff;opacity:0;transition:opacity .25s;
     text-shadow:0 0 16px #6ee7ff,0 2px 6px #000;z-index:15}
   #toast.on{opacity:1}
+
+  /* radial build menu */
+  #buildring .ringmark{position:absolute;left:0;top:0;width:46px;height:46px;
+    transform:translate(-50%,-50%);border-radius:50%;
+    border:2px dashed rgba(255,255,255,.45);background:rgba(10,20,28,.45);pointer-events:none}
+  #buildring .rb{width:46px;height:46px;border-radius:50%;cursor:pointer;
+    background:linear-gradient(#141c26,#0a0e14);border:2px solid #3a4a5a;
+    display:grid;place-items:center;gap:0;box-shadow:0 3px 10px rgba(0,0,0,.6);
+    transition:transform .12s ease;user-select:none;-webkit-tap-highlight-color:transparent}
+  #buildring .rb:active{transform:translate(-50%,-50%) scale(.92)}
+  #buildring .rb .dot{width:16px;height:16px;border-radius:50%;border:2px solid #fff;
+    display:block;margin-top:3px}
+  #buildring .rb b{font:700 8px/1 system-ui,sans-serif;color:#dfe9f2;letter-spacing:.4px}
+  #buildring .rb i{font:700 8px/1 system-ui,sans-serif;font-style:normal;color:#ffd166;margin-bottom:3px}
+  #buildring .rb.poor{opacity:.42;border-color:#7a3030}
+  #buildring .rb.poor i{color:#ff6b6b}
 </style>
 </head>
 <body>
@@ -78,6 +94,7 @@ const stage = document.getElementById("stage");
 
 const COLS = 6, ROWS = 10;
 let CELL = 48, OX = 0, OY = 0, DPR = 1;
+let VW = 0, VH = 0, camZoom = 1, camX = 0, camY = 0, camFollow = null, camLerp = 0.12;
 
 // ---------- path (S-shape), in grid coords ----------
 const PATH = [
@@ -101,10 +118,16 @@ const isBuildable = (c,r) => c>=0 && c<COLS && r>=0 && r<ROWS && !BLOCKED.has(c+
 // ---------- state ----------
 const MAX_LVL = 5;
 const VARIANTS = {
-  base:  { name:"Frame",  ring:"#6ee7ff", body:"#2b6f8f", trim:"#6ee7ff", dmg:1.0,  rate:1.0,  range:2.2 },
-  ember: { name:"Ember",  ring:"#ff7a3d", body:"#8f3b1e", trim:"#ffb27a", dmg:2.4,  rate:0.85, range:2.4 },
-  frost: { name:"Frost",  ring:"#4fd1ff", body:"#1e5f8f", trim:"#bde9ff", dmg:1.5,  rate:1.45, range:2.9 }
+  base:   { name:"Frame",  ring:"#6ee7ff", body:"#2b6f8f", trim:"#6ee7ff", dmg:1.0,  rate:1.00, range:2.2, cost:30  },
+  ember:  { name:"Ember",  ring:"#ff7a3d", body:"#8f3b1e", trim:"#ffb27a", dmg:2.4,  rate:0.85, range:2.4, cost:60  },
+  frost:  { name:"Frost",  ring:"#4fd1ff", body:"#1e5f8f", trim:"#bde9ff", dmg:1.5,  rate:1.45, range:2.9, cost:55  },
+  storm:  { name:"Storm",  ring:"#b78bff", body:"#4a2b8f", trim:"#d9c4ff", dmg:1.8,  rate:1.30, range:2.6, cost:90  },
+  venom:  { name:"Venom",  ring:"#9bff6e", body:"#2f6b2a", trim:"#ccffb0", dmg:1.2,  rate:1.10, range:2.5, cost:80  },
+  gold:   { name:"Mint",   ring:"#ffd166", body:"#8f6b1e", trim:"#ffeeb0", dmg:0.8,  rate:1.60, range:2.0, cost:110 },
+  arcane: { name:"Arcane", ring:"#ff6ec7", body:"#7a1e5f", trim:"#ffb0e0", dmg:2.8,  rate:0.75, range:3.2, cost:140 },
+  siege:  { name:"Siege",  ring:"#c8d0da", body:"#4a5560", trim:"#e8eef4", dmg:4.0,  rate:0.55, range:3.6, cost:180 }
 };
+const VARIANT_ORDER = ["base","ember","frost","storm","venom","gold","arcane","siege"];
 
 let units = [];       // {c,r,lvl,variant,cool,pop,spawn}
 let enemies = [];     // {t,hp,max,spd,lvl,color}
@@ -132,9 +155,43 @@ function resize() {
   cv.width = Math.floor(w * DPR); cv.height = Math.floor(h * DPR);
   cv.style.width = w + "px"; cv.style.height = h + "px";
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  CELL = Math.min(w / COLS, h / ROWS);
-  OX = (w - CELL * COLS) / 2;
-  OY = (h - CELL * ROWS) / 2;
+  VW = w; VH = h;
+  applyCam();
+}
+
+/* The whole renderer and the hit-test both read CELL/OX/OY, so moving those
+   three numbers IS the camera. No transform stack, no double bookkeeping. */
+function applyCam() {
+  if (!VW || !VH) return;
+  const base = Math.min(VW / COLS, VH / ROWS);
+  CELL = base * camZoom;
+  const ox0 = (VW - CELL * COLS) / 2;
+  const oy0 = (VH - CELL * ROWS) / 2;
+  OX = ox0 - camX;
+  OY = oy0 - camY;
+}
+function camClamp() {
+  const maxX = Math.max(0, (CELL * COLS - VW) / 2);
+  const maxY = Math.max(0, (CELL * ROWS - VH) / 2);
+  camX = Math.max(-maxX, Math.min(maxX, camX));
+  camY = Math.max(-maxY, Math.min(maxY, camY));
+}
+function camFocusCell(c, r) {
+  const base = Math.min(VW / COLS, VH / ROWS);
+  const cell = base * camZoom;
+  const ox0 = (VW - cell * COLS) / 2;
+  const oy0 = (VH - cell * ROWS) / 2;
+  return { x: ox0 + (c + 0.5) * cell - VW / 2, y: oy0 + (r + 0.5) * cell - VH / 2 };
+}
+function camStep() {
+  if (!camFollow) return;
+  const u = units.indexOf(camFollow) >= 0 ? camFollow : null;
+  if (!u) { camFollow = null; return; }
+  const t = camFocusCell(u.c, u.r);
+  camX += (t.x - camX) * camLerp;
+  camY += (t.y - camY) * camLerp;
+  camClamp();
+  applyCam();
 }
 window.addEventListener("resize", resize);
 
@@ -282,14 +339,83 @@ function cellFrom(x, y) {
   return { c, r };
 }
 
+
+// ---------- RADIAL BUILD MENU (pops at the tapped cell) ----------
+let ringEl = null, ringState = { open:false, c:0, r:0, n:0 };
+
+function closeBuildRing() {
+  if (ringEl && ringEl.parentNode) ringEl.parentNode.removeChild(ringEl);
+  ringEl = null; ringState.open = false; ringState.n = 0;
+}
+
+function openBuildRing(c, r) {
+  closeBuildRing();
+  if (!isBuildable(c, r) || unitAt(c, r)) return false;
+
+  const px = cx(c), py = cy(r);
+  const n = VARIANT_ORDER.length;
+  const R = Math.min(96, Math.max(72, Math.min(VW, VH) * 0.20));
+
+  ringEl = document.createElement("div");
+  ringEl.id = "buildring";
+  ringEl.style.cssText =
+    "position:fixed;left:" + px + "px;top:" + py + "px;z-index:60;" +
+    "transform:translate(-50%,-50%);pointer-events:none;";
+
+  // faint marker on the spot itself
+  const mark = document.createElement("div");
+  mark.className = "ringmark";
+  ringEl.appendChild(mark);
+
+  VARIANT_ORDER.forEach(function (key, i) {
+    const v = VARIANTS[key];
+    const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+    const b = document.createElement("div");
+    const afford = coins >= v.cost;
+    b.className = "rb" + (afford ? "" : " poor");
+    b.style.cssText =
+      "position:absolute;left:" + (Math.cos(a) * R) + "px;top:" + (Math.sin(a) * R) + "px;" +
+      "transform:translate(-50%,-50%);pointer-events:auto;";
+    b.innerHTML =
+      '<span class="dot" style="background:' + v.body + ';border-color:' + v.ring + '"></span>' +
+      '<b>' + v.name + '</b><i>' + v.cost + '</i>';
+    b.onclick = function (ev) {
+      ev.stopPropagation();
+      if (coins < v.cost) { toast("NEED " + v.cost); return; }
+      if (!isBuildable(c, r) || unitAt(c, r)) { toast("SPOT TAKEN"); closeBuildRing(); return; }
+      units.push(newUnit(c, r, 1, key));
+      coins -= v.cost;
+      burst(cx(c), cy(r), v.ring, 12);
+      sel = units[units.length - 1];
+      camFollow = sel;
+      updateHud();
+      closeBuildRing();
+    };
+    ringEl.appendChild(b);
+  });
+
+  document.body.appendChild(ringEl);
+  ringState = { open: true, c: c, r: r, n: n };
+  return true;
+}
+
+/* tapping anywhere else dismisses it */
+document.addEventListener("pointerdown", function (ev) {
+  if (!ringState.open) return;
+  if (ringEl && ringEl.contains(ev.target)) return;
+  closeBuildRing();
+}, true);
+document.addEventListener("keydown", function (ev) {
+  if (ev.key === "Escape") closeBuildRing();
+});
+
 cv.addEventListener("pointerdown", e => {
   const p = pos(e);
   const { c, r } = cellFrom(p.x, p.y);
   const u = unitAt(c, r);
-  if (u) { drag = { unit: u, x: p.x, y: p.y }; sel = u; }
-  else if (isBuildable(c, r) && coins >= 30 && !unitAt(c,r)) {
-    units.push(newUnit(c, r, 1));
-    coins -= 30; updateHud(); burst(cx(c), cy(r), "#6ee7ff", 10);
+  if (u) { drag = { unit: u, x: p.x, y: p.y }; sel = u; camFollow = u; }
+  else if (isBuildable(c, r) && !unitAt(c, r)) {
+    openBuildRing(c, r);
   }
 });
 cv.addEventListener("pointermove", e => {
@@ -484,6 +610,8 @@ function loop(now) {
   last = now;
   if (!running) return;
 
+  camStep();
+
   // spawn
   if (spawnLeft > 0) {
     spawnTimer -= dt;
@@ -555,6 +683,19 @@ requestAnimationFrame(loop);
 // expose for verification
 window.__merge = { units: () => units, coins: () => coins, core: () => core,
   tryMerge, unitAt, isBuildable, VARIANTS };
+window.MGP = {
+  ring: () => ({ open: ringState.open, c: ringState.c, r: ringState.r, n: ringState.n }),
+  openRingAt: (c, r) => { const ok = openBuildRing(c, r); return Object.assign({ ok }, window.MGP.ring()); },
+  closeRing: closeBuildRing,
+  variants: () => VARIANT_ORDER.map(k => ({ key:k, name:VARIANTS[k].name, cost:VARIANTS[k].cost })),
+  units: () => units.map(u => ({ c:u.c, r:u.r, lvl:u.lvl, variant:u.variant })),
+  coins: () => coins,
+  setCoins: (n) => { coins = n; updateHud(); return coins; },
+  camera: () => ({ zoom:camZoom, x:+camX.toFixed(2), y:+camY.toFixed(2), following: !!camFollow }),
+  setFollow: (idx) => { camFollow = units[idx] || null; return !!camFollow; },
+  setZoom: (z) => { camZoom = Math.max(0.6, Math.min(2.4, z)); camClamp(); applyCam(); return camZoom; },
+  state: () => ({ coins, core, wave, units:units.length, enemies:enemies.length, running })
+};
 })();
 </script>
 </body>
