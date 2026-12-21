@@ -63,6 +63,17 @@
     color:#ffe9b0;text-shadow:0 2px 8px #000,0 0 22px #ff8a1a88}
 
   /* ---------- bottom bar ---------- */
+  .skills{position:absolute;right:10px;bottom:calc(64px + env(safe-area-inset-bottom));
+    display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+  .sk{width:44px;height:44px;border-radius:50%;position:relative;display:grid;place-items:center;
+    background:linear-gradient(#4a3418,#241608);border:2px solid #8a6a24;box-shadow:0 2px 8px #000a}
+  .sk:active{transform:scale(.94)}
+  .sk .ic{font-size:16px;line-height:1}
+  .sk .lb{position:absolute;bottom:-11px;font-size:6.5px;letter-spacing:.8px;color:#e0c08a;font-weight:700}
+  .sk .cd{position:absolute;inset:0;border-radius:50%;background:#000b;display:none;
+    align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#ffe9b0}
+  .sk.cool .cd{display:flex}
+  .sk.cool{border-color:#4a3418}
   .bottom{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:center;
     padding:0 6px calc(6px + env(safe-area-inset-bottom))}
   .bnav{display:flex;gap:2px;background:linear-gradient(#6b4a1c,#3a2610 55%,#241608);
@@ -167,6 +178,11 @@
     </div>
   </div>
   <div class="floorban" id="floorban"><div class="tape"><div>WARNING</div></div><div class="sub" id="fbSub">DANGEROUS AREA</div></div>
+  <div class="skills" id="skillBar">
+    <div class="sk" id="skRend"><div class="ic">🌀</div><div class="lb">REND</div><div class="cd"></div></div>
+    <div class="sk" id="skDash"><div class="ic">💨</div><div class="lb">DASH</div><div class="cd"></div></div>
+    <div class="sk" id="skWhirl"><div class="ic">⚡</div><div class="lb">WHIRL</div><div class="cd"></div></div>
+  </div>
   <div class="bottom"><div class="bnav">
     <div class="bslot" id="bBAG"><div class="ic">🎒</div><div class="lb">BAG</div></div>
     <div class="bslot" id="bPOT"><div class="ic">🧪</div><div class="lb">POTIONS</div></div>
@@ -407,6 +423,17 @@ var MAT={
   boss:satin(0x4a1a3a,0.5)
 };
 
+/* ---------------- floor themes ---------------- */
+var THEMES=[
+  {n:'THE SUNKEN CRYPT', floor:0x3b2d20, floorB:0x2e2318, wall:0x4a3a28, fog:0x120c08, torch:0xff8a3a},
+  {n:'THE ASHEN VAULT',  floor:0x3a2a2a, floorB:0x2c1e1e, wall:0x4a2e2a, fog:0x140a08, torch:0xff6a2a},
+  {n:'THE BONE GALLERY', floor:0x38342a, floorB:0x2a271e, wall:0x4a4636, fog:0x12100a, torch:0xffd06a},
+  {n:'THE DROWNED HALL', floor:0x2a3238, floorB:0x1e262c, wall:0x30424a, fog:0x081014, torch:0x5ad0ff},
+  {n:'THE VOID GATE',    floor:0x322a3a, floorB:0x241e2c, wall:0x3e3050, fog:0x0c0812, torch:0xb06aff},
+  {n:'THE WASTELAND THRONE', floor:0x3a2018, floorB:0x2a1610, wall:0x502a20, fog:0x160806, torch:0xff3a2a}
+];
+function themeFor(f){ return THEMES[Math.min(THEMES.length-1, f-1)]; }
+
 /* ---------------- FIGURINE BUILDER ---------------- */
 /* head ~1/3 of height, round bevelled base, satin, one emissive accent */
 function buildFigurine(opt){
@@ -532,6 +559,10 @@ function disposeTree(o){
 
 function genDungeon(floor, isBoss){
   clearWorld();
+  var TH=themeFor(floor);
+  MAT.floor.color.setHex(TH.floor); MAT.floorB.color.setHex(TH.floorB);
+  MAT.wall.color.setHex(TH.wall); MAT.wallTop.color.setHex(TH.wall);
+  scene.fog.color.setHex(TH.fog); scene.background.setHex(TH.fog);
   var N=MAPN;
   for(var x=0;x<N;x++){ grid[x]=[]; for(var y=0;y<N;y++) grid[x][y]=0; }
   /* border walls */
@@ -539,13 +570,13 @@ function genDungeon(floor, isBoss){
   /* interior rooms */
   rooms=[];
   var tries=0;
-  while(rooms.length<(isBoss?2:4) && tries<120){
+  while(rooms.length<(isBoss?3:6) && tries<600){
     tries++;
-    var w=ri(3,5), h=ri(3,5), rx=ri(2,N-w-2), ry=ri(2,N-h-2);
+    var w=ri(3,4), h=ri(3,4), rx=ri(1,N-w-1), ry=ri(1,N-h-1);
     var ok=true;
     for(var a=0;a<rooms.length;a++){
       var r=rooms[a];
-      if(rx<r.x+r.w+1 && rx+w+1>r.x && ry<r.y+r.h+1 && ry+h+1>r.y){ ok=false;break; }
+      if(rx<=r.x+r.w && rx+w>=r.x && ry<=r.y+r.h && ry+h>=r.y){ ok=false;break; }
     }
     if(!ok) continue;
     rooms.push({x:rx,y:ry,w:w,h:h});
@@ -581,14 +612,51 @@ function genDungeon(floor, isBoss){
   rooms.forEach(function(r){
     [[r.x,r.y],[r.x+r.w-1,r.y+r.h-1]].forEach(function(p){
       var px=p[0]-N/2, pz=p[1]-N/2;
-      var tl=new THREE.PointLight(0xff8a3a,1.5,5.5,2);
+      var tl=new THREE.PointLight(TH.torch,1.5,5.5,2);
       tl.position.set(px,1.35,pz); world.add(tl); torches.push(tl);
       var fl=new THREE.Mesh(new THREE.SphereGeometry(0.06,8,8),
-        new THREE.MeshStandardMaterial({color:0xffb050,emissive:0xff7a20,emissiveIntensity:2.2}));
+        new THREE.MeshStandardMaterial({color:TH.torch,emissive:TH.torch,emissiveIntensity:2.2}));
       fl.position.set(px,1.3,pz); world.add(fl);
     });
   });
   return rooms;
+}
+
+/* ---------------- chests (raise WANTED) ---------------- */
+var chests=[];
+function spawnChests(isBoss){
+  chests.forEach(function(c){ world.remove(c.g); });
+  chests=[];
+  var n = isBoss?1:2;
+  for(var i=0;i<n && rooms.length>i+1;i++){
+    var r=rooms[i+1];
+    var cx=r.x+1-MAPN/2, cz=r.y+1-MAPN/2;
+    var g=new THREE.Group();
+    var box=new THREE.Mesh(new THREE.BoxGeometry(0.44,0.32,0.34),satin(0x6a4a20,0.6));
+    box.position.y=0.16; box.castShadow=true; g.add(box);
+    var lid=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,0.44,12,1,false,0,Math.PI),satin(0x7a5a28,0.55));
+    lid.rotation.z=Math.PI/2; lid.rotation.y=Math.PI/2; lid.position.y=0.32; g.add(lid);
+    var lock=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.09,0.03),
+      new THREE.MeshStandardMaterial({color:0xffd24a,emissive:0xffb020,emissiveIntensity:0.9,roughness:0.3,metalness:0.7}));
+    lock.position.set(0,0.2,0.18); g.add(lock);
+    var ring=new THREE.Mesh(new THREE.RingGeometry(0.3,0.36,20),
+      new THREE.MeshBasicMaterial({color:0xffd24a,transparent:true,opacity:0.35,side:THREE.DoubleSide}));
+    ring.rotation.x=-Math.PI/2; ring.position.y=0.02; g.add(ring);
+    g.position.set(cx,0,cz);
+    world.add(g);
+    chests.push({g:g,x:cx,z:cz,opened:false});
+  }
+}
+function openChest(c){
+  if(c.opened) return;
+  c.opened=true;
+  c.g.children.forEach(function(ch){ if(ch.material&&ch.material.emissive) ch.material.emissiveIntensity=0.05; });
+  var n=ri(1,2);
+  for(var i=0;i<n;i++) addToBag(makeItem(G.floor, ri(2,4)));
+  var g=ri(30,70); G.gold+=g;
+  G.wanted=Math.min(5,G.wanted+1);
+  popup('ROBBED +'+g+' GOLD — WANTED UP','#ffd24a');
+  shake(0.18); refreshHUD();
 }
 
 /* ---------------- player ---------------- */
@@ -649,14 +717,17 @@ function makeEnemy(floor,isBoss,tx,ty){
     skin: isBoss?0x8a6a5a:0x9a7a6a
   });
   g.position.set(tx-MAPN/2,0,ty-MAPN/2);
-  var mult = isBoss? 6.5 : 1;
+  var elite = !isBoss && Math.random()<0.22;
+  if(elite){ g.scale.setScalar(h*1.18); }
+  var mult = isBoss? 6.5 : (elite?2.1:1);
   var hp = Math.round((18 + floor*11) * mult);
   return {
     g:g, hp:hp, maxHp:hp, boss:isBoss,
-    atk: Math.round((4+floor*2.1)*(isBoss?2.6:1)),
+    atk: Math.round((4+floor*2.1)*(isBoss?2.6:(elite?1.45:1))),
+    elite: elite,
     spd: isBoss? 1.05 : rnd(1.25,1.75),
     cd: 0, hit:0, x:tx-MAPN/2, z:ty-MAPN/2,
-    name: isBoss? BOSS_NAMES[(floor-1)%BOSS_NAMES.length] : pick(MOB_NAMES)
+    name: (isBoss? BOSS_NAMES[(floor-1)%BOSS_NAMES.length] : pick(MOB_NAMES)) + (elite?' THE ELITE':'')
   };
 }
 var MOB_NAMES=['Husk','Rotling','Bonewalker','Ashfiend','Crypt Wretch','Grave Wisp'];
@@ -981,6 +1052,67 @@ document.getElementById('sortBtn').onclick=function(){
   renderBag(); popup('SORTED');
 };
 
+/* ---------------- skills ---------------- */
+var SKILLS={rend:{cd:0,max:6},dash:{cd:0,max:4},whirl:{cd:0,max:8}};
+function skillReady(k){ return SKILLS[k].cd<=0 && !G.over && !G.paused; }
+function useSkill(k){
+  if(!skillReady(k)) return false;
+  var S=SKILLS[k]; S.cd=S.max;
+  if(k==='rend'){
+    attackCd=0; facing=player.rotation.y;
+    sweep(Math.PI*0.95, 1.9, 1.65, 0x9ff0ff);
+  } else if(k==='dash'){
+    var dir=player.rotation.y;
+    var nx=playerPos.x+Math.cos(dir)*1.9, nz=playerPos.z+Math.sin(dir)*1.9;
+    var tx=Math.round(nx+MAPN/2), ty=Math.round(nz+MAPN/2);
+    if(grid[tx]&&grid[tx][ty]===0){ playerPos.set(nx,0,nz); player.position.copy(playerPos); }
+    G.invuln=0.7; playerTarget=null; shake(0.12);
+    sweep(Math.PI*2, 1.2, 0.6, 0x8fffd0);
+  } else if(k==='whirl'){
+    attackCd=0;
+    sweep(Math.PI*2, 1.7, 1.35, 0xffd24a);
+  }
+  refreshSkills();
+  return true;
+}
+function sweep(arcWidth, radius, dmgMult, colour){
+  var arc=new THREE.Mesh(new THREE.RingGeometry(0.3,radius,24,1,-arcWidth/2,arcWidth),
+    new THREE.MeshBasicMaterial({color:colour,transparent:true,opacity:0.9,side:THREE.DoubleSide}));
+  arc.rotation.x=-Math.PI/2;
+  arc.rotation.z=-facing-Math.PI/2;
+  arc.position.copy(player.position); arc.position.y=0.4;
+  world.add(arc);
+  fx.push({m:arc,life:0.34,max:0.34,type:'arc'});
+  var any=false;
+  enemies.slice().forEach(function(e){
+    var dx=e.x-playerPos.x, dz=e.z-playerPos.z, d=Math.hypot(dx,dz);
+    if(d>radius) return;
+    if(arcWidth<Math.PI*1.9){
+      var ang=Math.atan2(dz,dx);
+      var diff=Math.abs(((ang-facing+Math.PI*3)%(Math.PI*2))-Math.PI);
+      if(diff>arcWidth/2) return;
+    }
+    var crit=Math.random()*100<DERIVED.crit;
+    var dmg=Math.max(1,Math.round(DERIVED.atk*dmgMult*(crit?2.1:1)*rnd(0.92,1.1)-e.atk*0.15));
+    e.hp-=dmg; e.hit=0.18; any=true;
+    damageNumber(new THREE.Vector3(e.x,1.0,e.z), dmg, crit);
+    if(DERIVED.lifesteal>0) G.hp=Math.min(G.maxHp,G.hp+Math.max(1,Math.round(dmg*DERIVED.lifesteal/100)));
+    if(e.hp<=0) killEnemy(e);
+  });
+  if(any){ G.hitstop=0.07; shake(0.26); }
+}
+function refreshSkills(){
+  [['rend','skRend'],['dash','skDash'],['whirl','skWhirl']].forEach(function(pair){
+    var el=document.getElementById(pair[1]); if(!el) return;
+    var S=SKILLS[pair[0]];
+    if(S.cd>0){ el.classList.add('cool'); el.querySelector('.cd').textContent=Math.ceil(S.cd); }
+    else el.classList.remove('cool');
+  });
+}
+document.getElementById('skRend').onclick=function(){ useSkill('rend'); };
+document.getElementById('skDash').onclick=function(){ useSkill('dash'); };
+document.getElementById('skWhirl').onclick=function(){ useSkill('whirl'); };
+
 /* ---------------- input ---------------- */
 var raycaster=new THREE.Raycaster(), ndc=new THREE.Vector2();
 var floorPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
@@ -994,6 +1126,10 @@ canvas.addEventListener('pointerdown',function(ev){
   if(G.over||G.paused) return;
   var p=toWorld(ev.clientX,ev.clientY);
   if(!p) return;
+  /* chest near tap? rob it */
+  var ch=null,cd2=0.9;
+  chests.forEach(function(c){ if(!c.opened){ var d=Math.hypot(c.x-p.x,c.z-p.z); if(d<cd2){cd2=d;ch=c;} } });
+  if(ch){ openChest(ch); return; }
   /* enemy near tap? engage */
   var near=null,bd=1.1;
   enemies.forEach(function(e){ var d=Math.hypot(e.x-p.x,e.z-p.z); if(d<bd){bd=d;near=e;} });
@@ -1009,6 +1145,7 @@ function startFloor(f){
   genDungeon(f,isBoss);
   spawnPlayer();
   spawnEnemies(f,isBoss);
+  spawnChests(isBoss);
   var fb=document.getElementById('floorban');
   document.getElementById('fbSub').textContent = isBoss? 'BOSS — '+BOSS_NAMES[(f-1)%BOSS_NAMES.length] : 'FLOOR '+f+' OF '+G.maxFloor;
   fb.classList.add('show');
@@ -1073,6 +1210,9 @@ function tick(){
 
 function step(dt){
   attackCd=Math.max(0,attackCd-dt);
+  var _sc=false;
+  for(var _k in SKILLS){ if(SKILLS[_k].cd>0){ SKILLS[_k].cd=Math.max(0,SKILLS[_k].cd-dt); _sc=true; } }
+  if(_sc) refreshSkills();
   if(G.invuln>0) G.invuln-=dt;
 
   /* player move */
@@ -1181,6 +1321,8 @@ window.DW={
   openPanel:openPanel, closePanels:closePanels,
   setWanted:function(n){ G.wanted=n; refreshHUD(); },
   rooms:function(){return rooms.length},
+  useSkill:useSkill, chests:function(){return chests.length},
+  openChest:function(){ if(chests[0]) openChest(chests[0]); return chests.length; },
   camera:function(){return camera.position.clone()},
   player:function(){return playerPos.clone()}
 };
