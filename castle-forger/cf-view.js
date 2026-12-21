@@ -9,6 +9,7 @@
 
   var renderer, scene, camera, ground, camTarget, camDist = 150, camPitch = 0.86, camYaw = -Math.PI / 2;
   var meshes = {}, selRings = [], ghost = null;
+  var followId = null, followLerp = 0.14;
   var raycaster, pointer = { x: 0, y: 0 }, plane = null;
   var running = false, lastT = 0;
 
@@ -110,6 +111,16 @@
   }
 
   function updateCamera() {
+    /* camera rides with the followed unit, smoothed */
+    if (followId) {
+      var fe = null;
+      try { fe = CF.byId(followId); } catch (e) { fe = null; }
+      if (fe) {
+        camTarget.x += (fe.x - camTarget.x) * followLerp;
+        camTarget.z += (fe.y - camTarget.z) * followLerp;
+        clampCam();
+      } else { followId = null; }
+    }
     var cx = camTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
     var cz = camTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
     var cy = Math.sin(camPitch) * camDist;
@@ -337,7 +348,14 @@
         rightCommand(nx, ny, hit);
       } else {
         if (hit) selectEntity(hit, ev.shiftKey);
-        else if (!ev.shiftKey) { CF.G.sel = []; refreshSel(); }
+        else if (!ev.shiftKey) {
+          var hadSel = CF.G.sel.length > 0;
+          CF.G.sel = []; refreshSel();
+          if (!hadSel) {
+            var gr = screenToGround(nx, ny);
+            if (gr) openBuildRing(gr.x, gr.z, ev.clientX, ev.clientY);
+          } else closeBuildRing();
+        }
       }
       dragStart = null; dragging = false;
     });
@@ -379,12 +397,110 @@
     });
   }
 
+
+  /* ===================== RADIAL BUILD MENU (pops at the tapped spot) ===================== */
+  var ringEl = null, ringState = { open: false, wx: 0, wz: 0, n: 0 };
+
+  var BUILD_GLYPH = {
+    house:      '<path d="M8 2.2L2.2 8.2h2V14h7.6V8.2h2z"/>',
+    barracks:   '<path d="M2 14V6.4L8 3l6 3.4V14z"/><path d="M6 14V9.6h4V14"/>',
+    tower:      '<path d="M5 14V4.6h6V14z"/><path d="M5 4.6V2.2h2v2.4M9 4.6V2.2h2v2.4"/>',
+    lumbercamp: '<path d="M2.6 11h10.8v3H2.6z"/><path d="M3.6 7.6h8.8V11H3.6z"/>',
+    miningcamp: '<path d="M2.4 13.6L10.6 5.4"/><path d="M7.8 1.8l6.4 6.4-1.8 1.8-6.4-6.4z"/>',
+    wall:       '<path d="M2 6.4h12V14H2z"/><path d="M2 6.4V3.4h2v3M7 6.4V3.4h2v3M12 6.4V3.4h2v3"/>',
+    blacksmith: '<path d="M3 13V8h6l2-3h2v4l-3 2v2z"/>',
+    windmill:   '<path d="M7 8h2v6H7z"/><path d="M8 8L3 5M8 8l5-3M8 8l-3 5M8 8l3 5"/>'
+  };
+
+  function ringCss() {
+    if (document.getElementById("bring-style")) return;
+    var st = document.createElement("style");
+    st.id = "bring-style";
+    st.textContent =
+      "#bring{position:fixed;z-index:70;pointer-events:none;transform:translate(-50%,-50%)}" +
+      "#bring .rb{position:absolute;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;" +
+      "background:radial-gradient(circle at 34% 28%,#2f5f9e,#16324f 62%,#0d1c2c);" +
+      "border:2px solid #6fa8e8;box-shadow:0 4px 14px #000b,inset 0 1px 0 #ffffff33;" +
+      "display:grid;place-items:center;pointer-events:auto;cursor:pointer;opacity:0;" +
+      "transform:scale(.4);transition:transform .16s cubic-bezier(.2,1.5,.4,1),opacity .16s;}" +
+      "#bring.in .rb{opacity:1;transform:scale(1)}" +
+      "#bring .rb svg{width:22px;height:22px;fill:#cfe6ff;stroke:#cfe6ff;stroke-width:1.1;stroke-linejoin:round}" +
+      "#bring .rb.poor{border-color:#8a4a4a;background:radial-gradient(circle at 34% 28%,#5a2a2a,#2a1414)}" +
+      "#bring .rb.poor svg{fill:#d8a0a0;stroke:#d8a0a0}" +
+      "#bring .rb b{position:absolute;bottom:-15px;left:50%;transform:translateX(-50%);" +
+      "font:700 8.5px/1 system-ui,sans-serif;color:#eaf2ff;text-shadow:0 1px 3px #000;white-space:nowrap}" +
+      "#bring .rb i{position:absolute;top:-13px;left:50%;transform:translateX(-50%);" +
+      "font:700 8px/1 system-ui,sans-serif;color:#ffd479;text-shadow:0 1px 3px #000;white-space:nowrap;font-style:normal}" +
+      "#bring .ringmark{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;" +
+      "border:2px solid #7dff9b;box-shadow:0 0 10px #7dff9b}";
+    document.head.appendChild(st);
+  }
+
+  function closeBuildRing() {
+    if (ringEl && ringEl.parentNode) ringEl.parentNode.removeChild(ringEl);
+    ringEl = null; ringState.open = false; ringState.n = 0;
+  }
+
+  function openBuildRing(wx, wz, cx, cy) {
+    closeBuildRing();
+    ringCss();
+    var types = [];
+    for (var t in CF.BUILDINGS) {
+      if (t === "towncenter") continue;
+      types.push(t);
+    }
+    if (!types.length) return;
+    if (types.length > 8) types = types.slice(0, 8);
+
+    var el = document.createElement("div");
+    el.id = "bring";
+    el.style.left = Math.round(cx) + "px";
+    el.style.top = Math.round(cy) + "px";
+
+    var mark = document.createElement("div");
+    mark.className = "ringmark";
+    el.appendChild(mark);
+
+    var R = Math.max(74, Math.min(92, window.innerWidth * 0.2));
+    for (var i = 0; i < types.length; i++) {
+      (function (type, idx) {
+        var d = CF.BUILDINGS[type];
+        var a = -Math.PI / 2 + (idx / types.length) * Math.PI * 2;
+        var b = document.createElement("div");
+        b.className = "rb";
+        b.setAttribute("data-build", type);
+        var afford = false;
+        try { afford = CF.canAfford(d.cost); } catch (e) { afford = true; }
+        if (!afford) b.className += " poor";
+        b.style.left = Math.round(Math.cos(a) * R) + "px";
+        b.style.top = Math.round(Math.sin(a) * R) + "px";
+        var g = BUILD_GLYPH[type] || BUILD_GLYPH.house;
+        var costTxt = [];
+        for (var k in d.cost) costTxt.push(d.cost[k] + " " + (k === "gold" ? "g" : k.charAt(0).toUpperCase()));
+        b.innerHTML = sv16(g) + "<i>" + costTxt.join(" ") + "</i><b>" + d.name + "</b>";
+        b.onclick = function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          CF.G.placing = type;
+          try { tryPlace(wx, wz); } catch (e) {}
+          closeBuildRing();
+          refreshPanel && refreshPanel();
+        };
+        el.appendChild(b);
+      })(types[i], i);
+    }
+
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { if (el) el.className = "in"; });
+    ringState = { open: true, wx: wx, wz: wz, n: types.length };
+  }
+
   function clampCam() {
     camTarget.x = Math.max(0, Math.min(CF.WORLD, camTarget.x));
     camTarget.z = Math.max(0, Math.min(CF.WORLD, camTarget.z));
   }
 
   function selectEntity(e, add) {
+    closeBuildRing();
     if (!add) CF.G.sel = [];
     if (e.team !== 0) {
       if (add) CF.G.sel.push(e.id); else CF.G.sel = [e.id];
@@ -859,6 +975,19 @@
     toast: toast,
     camTarget: function () { return camTarget; },
     panel: function () { return panelKey; },
-    openPanel: function (k) { if (PANELS[k]) PANELS[k](); }
+    openPanel: function (k) { if (PANELS[k]) PANELS[k](); },
+    setFollow: function (id) { followId = id || null; return followId; },
+    follow: function () { return followId; },
+    followTarget: function () { return { x: camTarget.x, z: camTarget.z }; },
+    ring: function () { return { open: ringState.open, wx: ringState.wx, wz: ringState.wz, n: ringState.n }; },
+    openRingAt: function (x, z) {
+      var v = new THREE.Vector3(x, 0, z).project(camera);
+      var cx = (v.x * 0.5 + 0.5) * window.innerWidth;
+      var cy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      openBuildRing(x, z, cx, cy);
+      return { open: ringState.open, wx: ringState.wx, wz: ringState.wz, n: ringState.n };
+    },
+    closeRing: closeBuildRing,
+    camDist: function (d) { if (d) { camDist = d; clampCam(); } return camDist; }
   };
 })();

@@ -264,7 +264,17 @@
   };
   CFV.scene = function () { return scene; };
 
+  var followId = null, followLerp = 0.14;
   function updateCamera() {
+    /* the camera rides with the followed unit, smoothed */
+    if (followId) {
+      var fe = null;
+      try { fe = CF.byId(followId); } catch (e) { fe = null; }
+      if (fe) {
+        cam.tx += (fe.x - cam.tx) * followLerp;
+        cam.tz += (fe.y - cam.tz) * followLerp;
+      } else { followId = null; }
+    }
     var cy = Math.sin(cam.pitch) * cam.dist;
     var cz = Math.cos(cam.pitch) * cam.dist;
     camera.position.set(cam.tx, cy, cam.tz + cz);
@@ -276,6 +286,98 @@
     }
   }
   CFV.updateCamera = updateCamera;
+
+
+  /* ===================== RADIAL BUILD MENU (pops at the tapped spot) ===================== */
+  var ringEl = null, ringState = { open: false, wx: 0, wz: 0, n: 0 };
+  function svg16(inner) { return '<svg viewBox="0 0 16 16">' + inner + '</svg>'; }
+  var BUILD_GLYPH = {
+    house:      '<path d="M8 2.2L2.2 8.2h2V14h7.6V8.2h2z"/>',
+    barracks:   '<path d="M2 14V6.4L8 3l6 3.4V14z"/><path d="M6 14V9.6h4V14"/>',
+    tower:      '<path d="M5 14V4.6h6V14z"/><path d="M5 4.6V2.2h2v2.4M9 4.6V2.2h2v2.4"/>',
+    lumbercamp: '<path d="M2.6 11h10.8v3H2.6z"/><path d="M3.6 7.6h8.8V11H3.6z"/>',
+    miningcamp: '<path d="M2.4 13.6L10.6 5.4"/><path d="M7.8 1.8l6.4 6.4-1.8 1.8-6.4-6.4z"/>',
+    wall:       '<path d="M2 6.4h12V14H2z"/><path d="M2 6.4V3.4h2v3M7 6.4V3.4h2v3M12 6.4V3.4h2v3"/>'
+  };
+  function ringCss() {
+    if (document.getElementById("bring-style")) return;
+    var st = document.createElement("style");
+    st.id = "bring-style";
+    st.textContent =
+      "#bring{position:fixed;z-index:70;pointer-events:none;transform:translate(-50%,-50%)}" +
+      "#bring .rb{position:absolute;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;" +
+      "background:radial-gradient(circle at 34% 28%,#2f5f9e,#16324f 62%,#0d1c2c);border:2px solid #6fa8e8;" +
+      "box-shadow:0 4px 14px #000b,inset 0 1px 0 #ffffff33;display:grid;place-items:center;pointer-events:auto;" +
+      "cursor:pointer;opacity:0;transform:scale(.4);transition:transform .16s cubic-bezier(.2,1.5,.4,1),opacity .16s}" +
+      "#bring.in .rb{opacity:1;transform:scale(1)}" +
+      "#bring .rb svg{width:21px;height:21px;fill:#cfe6ff;stroke:#cfe6ff;stroke-width:1.1;stroke-linejoin:round}" +
+      "#bring .rb.poor{border-color:#8a4a4a;background:radial-gradient(circle at 34% 28%,#5a2a2a,#2a1414)}" +
+      "#bring .rb.poor svg{fill:#d8a0a0;stroke:#d8a0a0}" +
+      "#bring .rb b{position:absolute;bottom:-14px;left:50%;transform:translateX(-50%);font:700 8.5px/1 system-ui,sans-serif;" +
+      "color:#eaf2ff;text-shadow:0 1px 3px #000;white-space:nowrap}" +
+      "#bring .rb i{position:absolute;top:-12px;left:50%;transform:translateX(-50%);font:700 8px/1 system-ui,sans-serif;" +
+      "color:#ffd479;text-shadow:0 1px 3px #000;white-space:nowrap;font-style:normal}" +
+      "#bring .ringmark{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;" +
+      "border:2px solid #7dff9b;box-shadow:0 0 10px #7dff9b}";
+    document.head.appendChild(st);
+  }
+  function closeBuildRing() {
+    if (ringEl && ringEl.parentNode) ringEl.parentNode.removeChild(ringEl);
+    ringEl = null; ringState.open = false; ringState.n = 0;
+  }
+  function openBuildRing(wx, wz, cx, cy) {
+    closeBuildRing();
+    ringCss();
+    var types = [];
+    for (var t in CF.BUILDINGS) { if (t !== "towncenter") types.push(t); }
+    if (!types.length) return;
+    if (types.length > 8) types = types.slice(0, 8);
+    var el = document.createElement("div");
+    el.id = "bring";
+    el.style.left = Math.round(cx) + "px";
+    el.style.top = Math.round(cy) + "px";
+    var mark = document.createElement("div"); mark.className = "ringmark"; el.appendChild(mark);
+    var R = Math.max(72, Math.min(90, window.innerWidth * 0.2));
+    for (var i = 0; i < types.length; i++) {
+      (function (type, idx) {
+        var d = CF.BUILDINGS[type];
+        var a = -Math.PI / 2 + (idx / types.length) * Math.PI * 2;
+        var b = document.createElement("div");
+        b.className = "rb";
+        b.setAttribute("data-build", type);
+        var afford = true;
+        try { afford = CF.canAfford(d.cost); } catch (e) { afford = true; }
+        if (!afford) b.className += " poor";
+        b.style.left = Math.round(Math.cos(a) * R) + "px";
+        b.style.top = Math.round(Math.sin(a) * R) + "px";
+        var costTxt = [];
+        for (var k in d.cost) costTxt.push(d.cost[k] + (k === "wood" ? "w" : k === "gold" ? "g" : "s"));
+        b.innerHTML = svg16(BUILD_GLYPH[type] || BUILD_GLYPH.house) +
+          "<i>" + costTxt.join(" ") + "</i><b>" + d.name + "</b>";
+        b.onclick = function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          var res = CF.placeBuilding(type, wx, wz, 0);
+          if (window.CFUI) CFUI.toast(res && res.msg ? res.msg : "");
+          closeBuildRing();
+          if (window.CFUI && CFUI.onSelectChange) CFUI.onSelectChange();
+        };
+        el.appendChild(b);
+      })(types[i], i);
+    }
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { if (el) el.className = "in"; });
+    ringState = { open: true, wx: wx, wz: wz, n: types.length };
+  }
+  CFV.setFollow = function (id) { followId = id || null; return followId; };
+  CFV.follow = function () { return followId; };
+  CFV.followTarget = function () { return { x: cam.tx, z: cam.tz }; };
+  CFV.ring = function () { return { open: ringState.open, wx: ringState.wx, wz: ringState.wz, n: ringState.n }; };
+  CFV.closeRing = closeBuildRing;
+  CFV.openRingAt = function (x, z) {
+    var v = new T.Vector3(x, 0, z).project(camera);
+    openBuildRing(x, z, (v.x * 0.5 + 0.5) * window.innerWidth, (-v.y * 0.5 + 0.5) * window.innerHeight);
+    return { open: ringState.open, wx: ringState.wx, wz: ringState.wz, n: ringState.n };
+  };
 
   /* ---------- meshes ---------- */
   function teamColor(team) { return TEAM[team] || TEAM[0]; }
@@ -1278,8 +1380,13 @@
         if (CF.select) CF.select([clicked.id]);
         if (window.CFUI) CFUI.onSelectChange();
       } else {
+        var hadSel = (CF.selected ? CF.selected() : []).length > 0;
         if (CF.select) CF.select([]);
         if (window.CFUI) CFUI.onSelectChange();
+        if (!hadSel) {
+          var g0 = groundAt(ev.clientX, ev.clientY);
+          if (g0) openBuildRing(g0.x, g0.y, ev.clientX, ev.clientY);
+        } else closeBuildRing();
       }
     }
     function issueCommandAt(cx, cy, target) {
