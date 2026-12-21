@@ -271,6 +271,7 @@
 </div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="data.js"></script>
 <script>
 /* =========================================================
    DUNGEON WASTELAND — 3D isometric looter slasher
@@ -333,12 +334,19 @@ function makeItem(floor, forceRarity, forceSlot){
   var slot = forceSlot || pick(SLOTS).k;
   var lvl = Math.max(1, floor + ri(0,2));
   var power = Math.round((3 + lvl*1.7) * R.mult);
+  var nm = pick(BASES[slot]||['Relic']);
+  if(slot==='mainhand' || slot==='offhand'){
+    var wpool=(D.weapons||[]).filter(function(w){
+      return w.rar===ri_ && ((slot==='offhand') ? w.hand==='left' : w.hand!=='left');
+    });
+    if(wpool.length) nm = pick(wpool).n;
+  }
   var item = {
     id: 'i'+(Date.now().toString(36))+Math.random().toString(36).slice(2,6),
     slot: slot,
     rar: ri_,
     lvl: lvl,
-    name: (ri_>=3?pick(PREFIX)+' ':'') + pick(BASES[slot]||['Relic']),
+    name: nm,
     affixes: [],
     icon: (SLOTS.filter(function(s){return s.k===slot})[0]||{ic:'❔'}).ic
   };
@@ -436,14 +444,15 @@ var MAT={
 };
 
 /* ---------------- floor themes ---------------- */
-var THEMES=[
-  {n:'MARKET ROW',        floor:0xa8906e, floorB:0x947c5c, wall:0xc2ac8c, roof:0xc25a3a, fog:0x9c8c74, torch:0xffc86a, bright:1},
-  {n:'THE FORGE QUARTER', floor:0x9e8866, floorB:0x8c7656, wall:0xbaa688, roof:0xb04a2e, fog:0x968672, torch:0xff9a3a, bright:1},
-  {n:'THE GILDED ARCADE', floor:0xac9678, floorB:0x9a8464, wall:0xc8b494, roof:0xc9a24f, fog:0xa89880, torch:0xffd06a, bright:1},
-  {n:'THE DROWNED TERRACE',floor:0x84948c, floorB:0x74847c, wall:0xaab8b0, roof:0x4a7a8a, fog:0x8e9a92, torch:0x8ae0ff, bright:1},
-  {n:'THE UMBRAL STEPS',  floor:0x7a7088, floorB:0x6a5e7c, wall:0x9e92b2, roof:0x6a4a9a, fog:0x8a80a0, torch:0xc08aff, bright:1},
-  {n:'THE THRONE OF ASH', floor:0xa08468, floorB:0x8e7052, wall:0xc0a890, roof:0x8a3a2a, fog:0x9a8a76, torch:0xff6a4a, bright:1}
-];
+var D=(window.DWDATA||{});
+function hx(c){ return parseInt(String(c).replace('#',''),16); }
+var THEMES=(D.floors||[]).map(function(f){
+  var g=hx(f.ground), w=hx(f.wall), a=hx(f.accent), t=hx(f.torch);
+  return { n:f.n, floor:g, floorB:new THREE.Color(g).multiplyScalar(0.88).getHex(),
+           wall:w, roof:a, fog:new THREE.Color(w).multiplyScalar(0.72).getHex(),
+           torch:t, lore:f.lore, town:!!f.town };
+});
+if(!THEMES.length){ THEMES=[{n:'MARKET ROW',floor:0xa8906e,floorB:0x947c5c,wall:0xc2ac8c,roof:0xc25a3a,fog:0x7a6c58,torch:0xffc86a}]; }
 function themeFor(f){ return THEMES[Math.min(THEMES.length-1, f-1)]; }
 
 /* ---------------- FIGURINE BUILDER ---------------- */
@@ -854,6 +863,31 @@ function scatterProps(isBoss){
   return PROPS_BUILT;
 }
 
+
+/* ---------------- FRIENDLY NPCs (town floor only) ---------------- */
+var npcs=[];
+function spawnNPCs(isBoss, isTown){
+  npcs.forEach(function(n){ world.remove(n.g); });
+  npcs=[];
+  if(!isTown || isBoss) return;
+  var spots=[];
+  rooms.forEach(function(r){
+    for(var x=r.x;x<r.x+r.w;x++) for(var y=r.y;y<r.y+r.h;y++) spots.push([x,y]);
+  });
+  NPC_DATA.slice(0,8).forEach(function(def,i){
+    if(!spots.length) return;
+    var sp=spots.splice(Math.floor(Math.random()*spots.length),1)[0];
+    var g=buildFigurine({
+      body: hx(def.col), accent: hx(def.col), height:0.82,
+      helm: i%3===0, helmCol: hx(def.col), skin:0xe8b98a, glow:0.7
+    });
+    g.position.set(sp[0]-MAPN/2, 0, sp[1]-MAPN/2);
+    g.rotation.y = Math.random()*Math.PI*2;
+    world.add(g);
+    npcs.push({g:g, def:def, x:sp[0]-MAPN/2, z:sp[1]-MAPN/2, bob:Math.random()*6});
+  });
+}
+
 /* ---------------- chests (raise WANTED) ---------------- */
 var chests=[];
 function spawnChests(isBoss){
@@ -941,30 +975,42 @@ function spawnEnemies(floor,isBoss){
   }
 }
 function makeEnemy(floor,isBoss,tx,ty){
-  var h = isBoss? 1.9 : (0.78+Math.random()*0.12);
+  /* pick a tier by depth, then a real enemy from the seat roster */
+  var tier = isBoss ? null : (floor>=5 ? 'elite' : floor>=3 ? 'mid' : 'trash');
+  var pool = ENEMY_DATA.filter(function(e){ return e.tier===tier; });
+  var def = pool.length ? pool[Math.floor(Math.random()*pool.length)] : null;
+  if(isBoss) def = null;
+
+  var boss = isBoss ? BOSS_DATA[(floor-1)%BOSS_DATA.length] : null;
+  var h = isBoss ? (boss?boss.scale:1.9) : (tier==='elite'?1.25:tier==='mid'?0.95:0.8+Math.random()*0.1);
+  var accentCol = isBoss ? (boss?hx(boss.colour):0xff2a6a) : (def?hx(def.col):0xff5a2a);
+
   var g=buildFigurine({
-    body: isBoss?0x4a1a3a:0x6a2a24,
-    accent: isBoss?0xff2a6a:0xff5a2a,
-    height:h, horns:isBoss, helm:!isBoss, helmCol:0x3a2018,
+    body: isBoss?0x4a1a3a:(tier==='elite'?0x6a2020:tier==='mid'?0x5a2a3a:0x6a2a24),
+    accent: accentCol,
+    height:h, horns:isBoss||tier==='elite', helm:!isBoss, helmCol:0x3a2018,
     skin: isBoss?0x8a6a5a:0x9a7a6a
   });
   g.position.set(tx-MAPN/2,0,ty-MAPN/2);
-  var elite = !isBoss && Math.random()<0.22;
-  if(elite){ g.scale.setScalar(h*1.18); }
-  var mult = isBoss? 6.5 : (elite?2.1:1);
-  var hp = Math.round((18 + floor*11) * mult);
+
+  /* health: use the seat's real HP, scaled for depth */
+  var baseHp = isBoss ? (18+floor*11)*(boss?boss.hpMult:6) : (def?def.hp:(18+floor*11));
+  var depthScale = isBoss ? 1 : (1 + (floor-1)*0.28);
+  var hp = Math.round(baseHp * depthScale);
+  var baseAtk = isBoss ? Math.round((4+floor*2.1)*2.6) : (def?def.atk:(4+floor*2.1));
+
   return {
     g:g, hp:hp, maxHp:hp, boss:isBoss,
-    atk: Math.round((4+floor*2.1)*(isBoss?2.6:(elite?1.45:1))),
-    elite: elite,
-    spd: isBoss? 1.05 : rnd(1.25,1.75),
-    cd: 0, hit:0, x:tx-MAPN/2, z:ty-MAPN/2,
-    name: (isBoss? BOSS_NAMES[(floor-1)%BOSS_NAMES.length] : pick(MOB_NAMES)) + (elite?' THE ELITE':'')
+    atk: Math.max(1,Math.round(baseAtk*(1+(floor-1)*0.16))),
+    spd: isBoss?1.05:(def? (def.spd*0.5+0.6) : rnd(1.25,1.75)),
+    cd:0, hit:0, x:tx-MAPN/2, z:ty-MAPN/2,
+    elite: tier==='elite',
+    ai: def?def.ai:'swarm',
+    tell: def?def.tell:null,
+    name: isBoss ? (boss?boss.n:'BOSS') : (def?def.n:'Husk'),
+    tier: tier
   };
 }
-var MOB_NAMES=['Husk','Rotling','Bonewalker','Ashfiend','Crypt Wretch','Grave Wisp'];
-var BOSS_NAMES=['THE GRAVELORD','MOTHER ROT','ASHEN TYRANT','THE HOLLOW KING','WASTELAND COLOSSUS','THE LAST WARDEN'];
-
 /* ---------------- effects ---------------- */
 var fx=[];
 function damageNumber(pos,amount,crit){
@@ -1167,6 +1213,7 @@ function popup(text,color){
 
 /* ---------------- bag UI ---------------- */
 function rc(i){return RARITY[i].c}
+function hxToCss(n){ return '#'+('000000'+n.toString(16)).slice(-6); }
 function renderBag(){
   /* equipment slots */
   var left=['helmet','chest','legs','boots'], right=['necklace','ring','cloak'];
@@ -1448,6 +1495,10 @@ canvas.addEventListener('pointerdown',function(ev){
   if(G.over||G.paused) return;
   var p=toWorld(ev.clientX,ev.clientY);
   if(!p) return;
+  /* NPC near tap? talk to them */
+  var np=null,nd=0.95;
+  npcs.forEach(function(n){ var d=Math.hypot(n.x-p.x,n.z-p.z); if(d<nd){nd=d;np=n;} });
+  if(np){ popup(np.def.n.toUpperCase()+' — "'+np.def.line+'"', hxToCss(np.def.col)); return; }
   /* chest near tap? rob it */
   var ch=null,cd2=0.9;
   chests.forEach(function(c){ if(!c.opened){ var d=Math.hypot(c.x-p.x,c.z-p.z); if(d<cd2){cd2=d;ch=c;} } });
@@ -1468,6 +1519,7 @@ function startFloor(f){
   spawnPlayer();
   spawnEnemies(f,isBoss);
   spawnChests(isBoss);
+  spawnNPCs(isBoss, !!(TH&&TH.town));
   var fb=document.getElementById('floorban');
   document.getElementById('fbSub').textContent = isBoss? 'BOSS — '+BOSS_NAMES[(f-1)%BOSS_NAMES.length] : 'FLOOR '+f+' OF '+G.maxFloor;
   fb.classList.add('show');
@@ -1588,6 +1640,12 @@ function step(dt){
     }
   });
 
+  /* NPC idle bob */
+  npcs.forEach(function(n){
+    n.g.position.y = Math.abs(Math.sin(performance.now()*0.0016 + n.bob))*0.02;
+    n.g.rotation.y += dt*0.25;
+  });
+
   /* fx */
   for(var i=fx.length-1;i>=0;i--){
     var f=fx[i]; f.life-=dt;
@@ -1649,6 +1707,11 @@ window.DW={
   openPanel:openPanel, closePanels:closePanels,
   setWanted:function(n){ G.wanted=n; refreshHUD(); },
   rooms:function(){return rooms.length}, props:function(){return PROPS_BUILT},
+  npcs:function(){return npcs.length},
+  data:function(){ return {floors:(D.floors||[]).length, bosses:(D.bosses||[]).length,
+    enemies:(D.enemies||[]).length, weapons:(D.weapons||[]).length,
+    features:(D.features||[]).length, npcs:(D.npcs||[]).length}; },
+  enemyNames:function(){ return enemies.map(function(e){return e.name+' ['+e.tier+']'}); },
   useSkill:useSkill, chests:function(){return chests.length},
   fuse:doFuse, fuseReady:function(){return !!fuseReady()},
   essence:function(){return G.essence},
