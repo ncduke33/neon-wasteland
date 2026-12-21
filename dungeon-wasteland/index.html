@@ -391,34 +391,34 @@ renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputEncoding=THREE.sRGBEncoding;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.06;
+renderer.toneMappingExposure=1.12;
 
 var scene=new THREE.Scene();
-scene.background=new THREE.Color(0x120c08);
-scene.fog=new THREE.Fog(0x120c08, 16, 34);
+scene.background=new THREE.Color(0xe8dcc0);
+scene.fog=new THREE.Fog(0xd8c9a8, 42, 78);
 
-var CAM_D=17.5, CAM_E=Math.PI/4;
-var camera=new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+var CAM_D=12.5, CAM_E=Math.PI/4;
+var camera=new THREE.PerspectiveCamera(42, 1, 0.1, 220);
 
 /* three-point studio lighting per Figurine Standard */
-var key=new THREE.DirectionalLight(0xfff0d8, 1.55);
+var key=new THREE.DirectionalLight(0xfff6e2, 2.05);
 key.position.set(7,13,6); key.castShadow=true;
 key.shadow.mapSize.set(1024,1024);
 key.shadow.camera.left=-14;key.shadow.camera.right=14;
 key.shadow.camera.top=14;key.shadow.camera.bottom=-14;
 key.shadow.bias=-0.0012;
 scene.add(key);
-var fill=new THREE.DirectionalLight(0x8fb4ff, 0.55); fill.position.set(-8,6,-5); scene.add(fill);
-var rim=new THREE.DirectionalLight(0xffb060, 0.75); rim.position.set(-4,5,9); scene.add(rim);
-scene.add(new THREE.HemisphereLight(0xffd9a0, 0x2a1a10, 0.42));
+var fill=new THREE.DirectionalLight(0xa8c8ff, 0.72); fill.position.set(-8,6,-5); scene.add(fill);
+var rim=new THREE.DirectionalLight(0xffc890, 0.85); rim.position.set(-4,5,9); scene.add(rim);
+scene.add(new THREE.HemisphereLight(0xfff4dc, 0xb8a074, 0.85));
 
 /* ---------------- materials ---------------- */
 function satin(col,rough){return new THREE.MeshStandardMaterial({color:col,roughness:rough||0.55,metalness:0.06});}
 var MAT={
-  floor:satin(0x3b2d20,0.92),
-  floorB:satin(0x2e2318,0.94),
-  wall:satin(0x4a3a28,0.8),
-  wallTop:satin(0x5c4830,0.7),
+  floor:satin(0xd8c49a,0.92),
+  floorB:satin(0xc4ae84,0.94),
+  wall:satin(0xe8dcc0,0.8),
+  wallTop:satin(0xc25a3a,0.7),
   base:satin(0x2a2018,0.5),
   baseRim:new THREE.MeshStandardMaterial({color:0xc9a24f,roughness:0.35,metalness:0.6}),
   skin:satin(0xe8b98a,0.62),
@@ -428,12 +428,12 @@ var MAT={
 
 /* ---------------- floor themes ---------------- */
 var THEMES=[
-  {n:'THE SUNKEN CRYPT', floor:0x3b2d20, floorB:0x2e2318, wall:0x4a3a28, fog:0x120c08, torch:0xff8a3a},
-  {n:'THE ASHEN VAULT',  floor:0x3a2a2a, floorB:0x2c1e1e, wall:0x4a2e2a, fog:0x140a08, torch:0xff6a2a},
-  {n:'THE BONE GALLERY', floor:0x38342a, floorB:0x2a271e, wall:0x4a4636, fog:0x12100a, torch:0xffd06a},
-  {n:'THE DROWNED HALL', floor:0x2a3238, floorB:0x1e262c, wall:0x30424a, fog:0x081014, torch:0x5ad0ff},
-  {n:'THE VOID GATE',    floor:0x322a3a, floorB:0x241e2c, wall:0x3e3050, fog:0x0c0812, torch:0xb06aff},
-  {n:'THE WASTELAND THRONE', floor:0x3a2018, floorB:0x2a1610, wall:0x502a20, fog:0x160806, torch:0xff3a2a}
+  {n:'MARKET ROW',        floor:0xd8c49a, floorB:0xc4ae84, wall:0xe8dcc0, roof:0xc25a3a, fog:0xe8dcc0, torch:0xffc86a, bright:1},
+  {n:'THE FORGE QUARTER', floor:0xcbb489, floorB:0xb8a074, wall:0xe0d2b4, roof:0xb04a2e, fog:0xe0d2b4, torch:0xff9a3a, bright:1},
+  {n:'THE GILDED ARCADE', floor:0xd9c8a4, floorB:0xc6b28c, wall:0xefe6cc, roof:0xc9a24f, fog:0xefe6cc, torch:0xffd06a, bright:1},
+  {n:'THE DROWNED TERRACE',floor:0xa8b6ae, floorB:0x94a29a, wall:0xd2dcd4, roof:0x4a7a8a, fog:0xd2dcd4, torch:0x8ae0ff, bright:1},
+  {n:'THE UMBRAL STEPS',  floor:0x9a8fa8, floorB:0x86799a, wall:0xc4b8d8, roof:0x6a4a9a, fog:0xc4b8d8, torch:0xc08aff, bright:1},
+  {n:'THE THRONE OF ASH', floor:0xc9a888, floorB:0xb49070, wall:0xe8d0b8, roof:0x8a3a2a, fog:0xe8d0b8, torch:0xff6a4a, bright:1}
 ];
 function themeFor(f){ return THEMES[Math.min(THEMES.length-1, f-1)]; }
 
@@ -566,6 +566,7 @@ function genDungeon(floor, isBoss){
   MAT.floor.color.setHex(TH.floor); MAT.floorB.color.setHex(TH.floorB);
   MAT.wall.color.setHex(TH.wall); MAT.wallTop.color.setHex(TH.wall);
   scene.fog.color.setHex(TH.fog); scene.background.setHex(TH.fog);
+  MAT.wallTop.color.setHex(TH.roof);
   var N=MAPN;
   for(var x=0;x<N;x++){ grid[x]=[]; for(var y=0;y<N;y++) grid[x][y]=0; }
   /* border walls */
@@ -623,6 +624,224 @@ function genDungeon(floor, isBoss){
     });
   });
   return rooms;
+}
+
+
+/* ---------------- PROP LIBRARY (density is the difference) ---------------- */
+var PROPS_BUILT=0;
+function M(col,rough,metal){return new THREE.MeshStandardMaterial({color:col,roughness:rough==null?0.7:rough,metalness:metal||0.05});}
+function emiss(col,inten){return new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:inten||1.4,roughness:0.3,metalness:0.1});}
+
+function pBarrel(){
+  var g=new THREE.Group();
+  var b=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.17,0.42,12),M(0x8a5a30,0.8));
+  b.position.y=0.21; b.castShadow=true; g.add(b);
+  [0.10,0.32].forEach(function(y){
+    var r=new THREE.Mesh(new THREE.TorusGeometry(0.185,0.014,6,14),M(0x5a4a3a,0.5,0.7));
+    r.rotation.x=Math.PI/2; r.position.y=y; g.add(r);
+  });
+  return g;
+}
+function pCrate(){
+  var g=new THREE.Group();
+  var b=new THREE.Mesh(new THREE.BoxGeometry(0.36,0.32,0.36),M(0xb08a52,0.82));
+  b.position.y=0.16; b.castShadow=true; g.add(b);
+  var s=new THREE.Mesh(new THREE.BoxGeometry(0.38,0.05,0.38),M(0x8a6a3a,0.8));
+  s.position.y=0.30; g.add(s);
+  return g;
+}
+function pStall(){
+  var g=new THREE.Group();
+  var t=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.07,0.55),M(0x9a7440,0.8));
+  t.position.y=0.42; t.castShadow=true; g.add(t);
+  [[-0.4,-0.24],[0.4,-0.24],[-0.4,0.24],[0.4,0.24]].forEach(function(c){
+    var l=new THREE.Mesh(new THREE.CylinderGeometry(0.022,0.022,0.44,7),M(0x6a4a2a,0.8));
+    l.position.set(c[0],0.22,c[1]); g.add(l);
+  });
+  /* striped awning */
+  var stripes=5;
+  for(var i=0;i<stripes;i++){
+    var st=new THREE.Mesh(new THREE.BoxGeometry(0.9/stripes,0.03,0.62),
+      M(i%2?0xffffff:0xc23a3a,0.75));
+    st.position.set(-0.45+0.09+i*(0.9/stripes),0.66,0); st.castShadow=true; g.add(st);
+  }
+  /* fruit piles */
+  [[-0.22,0.46,0xc23a3a],[-0.02,0.46,0xe8b020],[0.20,0.46,0x6aa03a]].forEach(function(f){
+    for(var k=0;k<3;k++){
+      var fr=new THREE.Mesh(new THREE.SphereGeometry(0.045,8,7),M(f[2],0.65));
+      fr.position.set(f[0]+(k-1)*0.05,0.49,f[1]); g.add(fr);
+    }
+  });
+  return g;
+}
+function pPlant(){
+  var g=new THREE.Group();
+  var pot=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.10,0.16,10),M(0xb0684a,0.85));
+  pot.position.y=0.08; pot.castShadow=true; g.add(pot);
+  for(var i=0;i<4;i++){
+    var leaf=new THREE.Mesh(new THREE.SphereGeometry(0.10,8,7),M(0x4a8a3a,0.75));
+    leaf.position.set(Math.cos(i*1.6)*0.07,0.20+Math.random()*0.06,Math.sin(i*1.6)*0.07);
+    leaf.scale.set(1,0.85,1); g.add(leaf);
+  }
+  return g;
+}
+function pBush(){
+  var g=new THREE.Group();
+  for(var i=0;i<3;i++){
+    var b=new THREE.Mesh(new THREE.SphereGeometry(0.14,9,8),M(i%2?0x4a8a3a:0x3f7a32,0.78));
+    b.position.set((i-1)*0.11,0.13+Math.random()*0.04,0); b.castShadow=true; g.add(b);
+  }
+  return g;
+}
+function pLamp(){
+  var g=new THREE.Group();
+  var pole=new THREE.Mesh(new THREE.CylinderGeometry(0.028,0.034,0.95,8),M(0x2a2a2e,0.5,0.8));
+  pole.position.y=0.475; pole.castShadow=true; g.add(pole);
+  var head=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.18,0.16),emiss(0xffd88a,1.5));
+  head.position.y=1.02; g.add(head);
+  var cap=new THREE.Mesh(new THREE.ConeGeometry(0.13,0.09,4),M(0x2a2a2e,0.5,0.8));
+  cap.position.y=1.15; cap.rotation.y=Math.PI/4; g.add(cap);
+  var pl=new THREE.PointLight(0xffd88a,1.05,3.4,2); pl.position.y=1.0; g.add(pl);
+  return g;
+}
+function pBanner(){
+  var g=new THREE.Group();
+  var pole=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.85,7),M(0x5a4a2a,0.7));
+  pole.position.y=0.42; g.add(pole);
+  var cloth=new THREE.Mesh(new THREE.PlaneGeometry(0.26,0.42),M(0x3a5ac2,0.8));
+  cloth.position.set(0.14,0.60,0); cloth.rotation.y=Math.PI/2; g.add(cloth);
+  var crest=new THREE.Mesh(new THREE.CircleGeometry(0.055,12),emiss(0xffd24a,0.9));
+  crest.position.set(0.145,0.60,0.001); crest.rotation.y=Math.PI/2; g.add(crest);
+  return g;
+}
+function pFence(){
+  var g=new THREE.Group();
+  for(var i=0;i<3;i++){
+    var pk=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.28,0.05),M(0x8a6a3a,0.85));
+    pk.position.set((i-1)*0.24,0.14,0); g.add(pk);
+  }
+  var rail=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.045,0.04),M(0x8a6a3a,0.85));
+  rail.position.y=0.20; g.add(rail);
+  return g;
+}
+function pAnvil(){
+  var g=new THREE.Group();
+  var b=new THREE.Mesh(new THREE.BoxGeometry(0.20,0.14,0.12),M(0x4a4a52,0.45,0.85));
+  b.position.y=0.20; b.castShadow=true; g.add(b);
+  var base=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.11,0.13,8),M(0x3a3a40,0.6,0.7));
+  base.position.y=0.065; g.add(base);
+  return g;
+}
+function pForge(){
+  var g=new THREE.Group();
+  var st=new THREE.Mesh(new THREE.BoxGeometry(0.46,0.40,0.34),M(0x8a7a6a,0.85));
+  st.position.y=0.20; st.castShadow=true; g.add(st);
+  var fire=new THREE.Mesh(new THREE.SphereGeometry(0.10,10,9),emiss(0xff7a20,2.4));
+  fire.position.set(0,0.40,0.06); g.add(fire);
+  var pl=new THREE.PointLight(0xff8a30,1.6,3.2,2); pl.position.set(0,0.55,0.1); g.add(pl);
+  return g;
+}
+function pWeaponRack(){
+  var g=new THREE.Group();
+  var back=new THREE.Mesh(new THREE.BoxGeometry(0.52,0.40,0.05),M(0x8a6a3a,0.82));
+  back.position.y=0.24; g.add(back);
+  [-0.16,0,0.16].forEach(function(x,i){
+    var bl=new THREE.Mesh(new THREE.BoxGeometry(0.035,0.30,0.02),M(i%2?0xc8ccd4:0xa8b0bc,0.35,0.7));
+    bl.position.set(x,0.26,0.04); g.add(bl);
+  });
+  return g;
+}
+function pCart(){
+  var g=new THREE.Group();
+  var bed=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.09,0.34),M(0x9a7440,0.82));
+  bed.position.y=0.24; bed.castShadow=true; g.add(bed);
+  [-0.20,0.20].forEach(function(x){
+    var w=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.13,0.05,12),M(0x5a4a3a,0.7,0.4));
+    w.rotation.z=Math.PI/2; w.position.set(x,0.13,0.16); g.add(w);
+  });
+  var hay=new THREE.Mesh(new THREE.SphereGeometry(0.16,9,8),M(0xd8b85a,0.9));
+  hay.position.y=0.34; hay.scale.set(1.5,0.7,1); g.add(hay);
+  return g;
+}
+function pSacks(){
+  var g=new THREE.Group();
+  for(var i=0;i<3;i++){
+    var sg=new THREE.Mesh(new THREE.SphereGeometry(0.10,8,7),M(0xc9b489,0.9));
+    sg.position.set((i-1)*0.11,0.10,i%2?0.05:-0.04);
+    sg.scale.set(1,1.15,1); sg.castShadow=true; g.add(sg);
+  }
+  return g;
+}
+function pFlowerBox(){
+  var g=new THREE.Group();
+  var box=new THREE.Mesh(new THREE.BoxGeometry(0.36,0.12,0.16),M(0x9a6a44,0.85));
+  box.position.y=0.06; g.add(box);
+  for(var i=0;i<5;i++){
+    var fl=new THREE.Mesh(new THREE.SphereGeometry(0.032,7,6),M(0xffffff,0.7));
+    fl.position.set(-0.14+i*0.07,0.15,0); g.add(fl);
+  }
+  return g;
+}
+function pPillar(){
+  var g=new THREE.Group();
+  var c=new THREE.Mesh(new THREE.CylinderGeometry(0.10,0.11,0.75,10),M(0xe0d4b8,0.85));
+  c.position.y=0.375; c.castShadow=true; g.add(c);
+  var cap=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.06,0.26),M(0xd0c0a0,0.85));
+  cap.position.y=0.76; g.add(cap);
+  var base=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.06,0.26),M(0xd0c0a0,0.85));
+  base.position.y=0.03; g.add(base);
+  return g;
+}
+function pRug(){
+  var g=new THREE.Group();
+  var r=new THREE.Mesh(new THREE.PlaneGeometry(0.7,0.5),M(0x8a3a4a,0.95));
+  r.rotation.x=-Math.PI/2; r.position.y=0.012; g.add(r);
+  var b=new THREE.Mesh(new THREE.PlaneGeometry(0.6,0.4),M(0xc9a24f,0.95));
+  b.rotation.x=-Math.PI/2; b.position.y=0.014; g.add(b);
+  return g;
+}
+function pStairs(){
+  var g=new THREE.Group();
+  for(var i=0;i<3;i++){
+    var st=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.07,0.16),M(0xd8c8a8,0.9));
+    st.position.set(0,0.035+i*0.07,-0.16+i*0.16); g.add(st);
+  }
+  return g;
+}
+var PROP_FACTORY=[pBarrel,pCrate,pStall,pPlant,pBush,pLamp,pBanner,pFence,
+                  pAnvil,pForge,pWeaponRack,pCart,pSacks,pFlowerBox,pPillar,pRug];
+
+/* scatter props across every walkable tile that is NOT a room centre path */
+function scatterProps(isBoss){
+  PROPS_BUILT=0;
+  var placed=[];
+  function free(x,z){
+    for(var i=0;i<placed.length;i++){
+      if(Math.abs(placed[i][0]-x)<0.55 && Math.abs(placed[i][1]-z)<0.55) return false;
+    }
+    return true;
+  }
+  for(var x=0;x<MAPN;x++)for(var z=0;z<MAPN;z++){
+    if(grid[x][z]!==0) continue;
+    var px=x-MAPN/2, pz=z-MAPN/2;
+    var nearWall=false;
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+      var nx=x+d[0], nz=z+d[1];
+      if(grid[nx]&&grid[nx][nz]===1) nearWall=true;
+    });
+    var r=Math.random();
+    var wants = nearWall ? (r<0.72) : (r<0.16);
+    if(!wants) continue;
+    if(!free(px,pz)) continue;
+    var fac=PROP_FACTORY[Math.floor(Math.random()*PROP_FACTORY.length)];
+    var prop=fac();
+    prop.position.set(px+(Math.random()-0.5)*0.2,0,pz+(Math.random()-0.5)*0.2);
+    prop.rotation.y=Math.random()*Math.PI*2;
+    world.add(prop);
+    placed.push([px,pz]);
+    PROPS_BUILT++;
+  }
+  return PROPS_BUILT;
 }
 
 /* ---------------- chests (raise WANTED) ---------------- */
@@ -1405,7 +1624,7 @@ window.DW={
   startFloor:startFloor, nextFloor:nextFloor,
   openPanel:openPanel, closePanels:closePanels,
   setWanted:function(n){ G.wanted=n; refreshHUD(); },
-  rooms:function(){return rooms.length},
+  rooms:function(){return rooms.length}, props:function(){return PROPS_BUILT},
   useSkill:useSkill, chests:function(){return chests.length},
   fuse:doFuse, fuseReady:function(){return !!fuseReady()},
   essence:function(){return G.essence},
