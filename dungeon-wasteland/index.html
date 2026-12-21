@@ -400,33 +400,33 @@ renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputEncoding=THREE.sRGBEncoding;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=0.92;
+renderer.toneMappingExposure=0.82;
 
 var scene=new THREE.Scene();
-scene.background=new THREE.Color(0x9c8c74);
+scene.background=new THREE.Color(0x7a6c58);
 scene.fog=new THREE.Fog(0xd8c9a8, 42, 78);
 
 var CAM_D=12.5, CAM_E=Math.PI/4;
 var camera=new THREE.PerspectiveCamera(42, 1, 0.1, 220);
 
 /* three-point studio lighting per Figurine Standard */
-var key=new THREE.DirectionalLight(0xfff6e2, 1.65);
+var key=new THREE.DirectionalLight(0xfff6e2, 1.25);
 key.position.set(7,13,6); key.castShadow=true;
 key.shadow.mapSize.set(1024,1024);
 key.shadow.camera.left=-14;key.shadow.camera.right=14;
 key.shadow.camera.top=14;key.shadow.camera.bottom=-14;
 key.shadow.bias=-0.0012;
 scene.add(key);
-var fill=new THREE.DirectionalLight(0xa8c8ff, 0.72); fill.position.set(-8,6,-5); scene.add(fill);
-var rim=new THREE.DirectionalLight(0xffc890, 0.85); rim.position.set(-4,5,9); scene.add(rim);
-scene.add(new THREE.HemisphereLight(0xfff4dc, 0x8a7a62, 0.62));
+var fill=new THREE.DirectionalLight(0xa8c8ff, 0.5); fill.position.set(-8,6,-5); scene.add(fill);
+var rim=new THREE.DirectionalLight(0xffc890, 0.6); rim.position.set(-4,5,9); scene.add(rim);
+scene.add(new THREE.HemisphereLight(0xfff4dc, 0x6a5a44, 0.45));
 
 /* ---------------- materials ---------------- */
 function satin(col,rough){return new THREE.MeshStandardMaterial({color:col,roughness:rough||0.55,metalness:0.06});}
 var MAT={
-  floor:satin(0xd8c49a,0.92),
-  floorB:satin(0xc4ae84,0.94),
-  wall:satin(0xe8dcc0,0.8),
+  floor:satin(0xa8906e,0.92),
+  floorB:satin(0x947c5c,0.94),
+  wall:satin(0xc2ac8c,0.8),
   wallTop:satin(0xc25a3a,0.7),
   base:satin(0x2a2018,0.5),
   baseRim:new THREE.MeshStandardMaterial({color:0xc9a24f,roughness:0.35,metalness:0.6}),
@@ -437,12 +437,12 @@ var MAT={
 
 /* ---------------- floor themes ---------------- */
 var THEMES=[
-  {n:'MARKET ROW',        floor:0xd8c49a, floorB:0xc4ae84, wall:0xe8dcc0, roof:0xc25a3a, fog:0x9c8c74, torch:0xffc86a, bright:1},
-  {n:'THE FORGE QUARTER', floor:0xcbb489, floorB:0xb8a074, wall:0xe0d2b4, roof:0xb04a2e, fog:0x968672, torch:0xff9a3a, bright:1},
-  {n:'THE GILDED ARCADE', floor:0xd9c8a4, floorB:0xc6b28c, wall:0xefe6cc, roof:0xc9a24f, fog:0xa89880, torch:0xffd06a, bright:1},
-  {n:'THE DROWNED TERRACE',floor:0xa8b6ae, floorB:0x94a29a, wall:0xd2dcd4, roof:0x4a7a8a, fog:0x8e9a92, torch:0x8ae0ff, bright:1},
-  {n:'THE UMBRAL STEPS',  floor:0x9a8fa8, floorB:0x86799a, wall:0xc4b8d8, roof:0x6a4a9a, fog:0x8a80a0, torch:0xc08aff, bright:1},
-  {n:'THE THRONE OF ASH', floor:0xc9a888, floorB:0xb49070, wall:0xe8d0b8, roof:0x8a3a2a, fog:0x9a8a76, torch:0xff6a4a, bright:1}
+  {n:'MARKET ROW',        floor:0xa8906e, floorB:0x947c5c, wall:0xc2ac8c, roof:0xc25a3a, fog:0x9c8c74, torch:0xffc86a, bright:1},
+  {n:'THE FORGE QUARTER', floor:0x9e8866, floorB:0x8c7656, wall:0xbaa688, roof:0xb04a2e, fog:0x968672, torch:0xff9a3a, bright:1},
+  {n:'THE GILDED ARCADE', floor:0xac9678, floorB:0x9a8464, wall:0xc8b494, roof:0xc9a24f, fog:0xa89880, torch:0xffd06a, bright:1},
+  {n:'THE DROWNED TERRACE',floor:0x84948c, floorB:0x74847c, wall:0xaab8b0, roof:0x4a7a8a, fog:0x8e9a92, torch:0x8ae0ff, bright:1},
+  {n:'THE UMBRAL STEPS',  floor:0x7a7088, floorB:0x6a5e7c, wall:0x9e92b2, roof:0x6a4a9a, fog:0x8a80a0, torch:0xc08aff, bright:1},
+  {n:'THE THRONE OF ASH', floor:0xa08468, floorB:0x8e7052, wall:0xc0a890, roof:0x8a3a2a, fog:0x9a8a76, torch:0xff6a4a, bright:1}
 ];
 function themeFor(f){ return THEMES[Math.min(THEMES.length-1, f-1)]; }
 
@@ -991,7 +991,18 @@ var attackCd=0;
 function doAttack(){
   if(attackCd>0||!player||G.over) return;
   attackCd=0.42;
-  facing = player.rotation.y;
+  /* auto-face the nearest enemy in reach so a tap always connects */
+  var tgt=null,td=1e9;
+  enemies.forEach(function(e){
+    var d=Math.hypot(e.x-playerPos.x, e.z-playerPos.z);
+    if(d<td){ td=d; tgt=e; }
+  });
+  if(tgt && td<2.1){
+    facing = Math.atan2(tgt.z-playerPos.z, tgt.x-playerPos.x);
+    player.rotation.y = facing;
+  } else {
+    facing = player.rotation.y;
+  }
   /* slash visual */
   var arc=new THREE.Mesh(
     new THREE.RingGeometry(0.35,0.72,18,1,-0.7,1.4),
@@ -1009,10 +1020,10 @@ function doAttack(){
   enemies.forEach(function(e){
     var dx=e.x-playerPos.x, dz=e.z-playerPos.z;
     var d=Math.hypot(dx,dz);
-    if(d>1.5) return;
+    if(d>1.85) return;
     var ang=Math.atan2(dz,dx);
     var diff=Math.abs(((ang-facing+Math.PI*3)%(Math.PI*2))-Math.PI);
-    if(diff>1.15) return;
+    if(diff>1.6) return;
     var crit=Math.random()*100<DERIVED.crit;
     var dmg=Math.max(1,Math.round(DERIVED.atk*(crit?2.1:1)*rnd(0.9,1.12)-e.atk*0.15));
     e.hp-=dmg; e.hit=0.18; hitAny=true; flashEnemy(e);
