@@ -63,7 +63,18 @@
     color:#ffe9b0;text-shadow:0 2px 8px #000,0 0 22px #ff8a1a88}
 
   /* ---------- bottom bar ---------- */
-  .hotbar{position:absolute;left:6px;right:6px;bottom:calc(60px + env(safe-area-inset-bottom));
+  .objbar{position:absolute;top:calc(96px + env(safe-area-inset-top));left:0;right:0;
+    text-align:center;pointer-events:none;z-index:25}
+  .objbar span{display:inline-block;background:#120a06dd;border:1.6px solid #c99a3f88;
+    color:#f0d9a8;font-size:9.5px;font-weight:800;letter-spacing:.8px;padding:3px 10px;border-radius:20px}
+  .descend{position:absolute;left:50%;transform:translateX(-50%);
+    bottom:calc(154px + env(safe-area-inset-bottom));display:none;z-index:70;
+    background:linear-gradient(#ffd24a,#c98a12);color:#2a1a04;font-weight:900;font-size:12px;
+    letter-spacing:1px;padding:11px 22px;border-radius:24px;border:2.5px solid #fff2c0;
+    box-shadow:0 0 22px #ffd24a99,0 3px 10px #000a;pointer-events:auto;cursor:pointer}
+  .descend.show{display:block}
+  .descend:active{transform:translateX(-50%) translateY(2px)}
+  .hotbar{position:absolute;left:6px;right:6px;bottom:calc(62px + env(safe-area-inset-bottom));
     display:flex;gap:3px;pointer-events:auto;z-index:60;justify-content:space-between}
   .hslot{flex:1 1 0;aspect-ratio:1;max-width:36px;border-radius:6px;position:relative;
     background:linear-gradient(#2c2426,#171214);border:1.4px solid #4a3a3c;
@@ -75,7 +86,10 @@
   .hslot .hc{position:absolute;inset:0;border-radius:5px;background:#000c;display:none;
     align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#ffe9b0}
   .hslot.cool .hc{display:flex}
-  .attackwrap{position:absolute;right:16px;bottom:calc(148px + env(safe-area-inset-bottom));
+  body.panelshow .hotbar, body.panelshow .attackwrap,
+  body.panelshow .skills, body.panelshow .bottom, body.panelshow #objbar{
+    display:none !important}
+  .attackwrap{position:absolute;right:14px;bottom:calc(154px + env(safe-area-inset-bottom));
     pointer-events:auto;z-index:60;display:block}
   .atk{pointer-events:auto;cursor:pointer;width:74px;height:74px;border-radius:50%;display:grid;place-items:center;
     background:radial-gradient(circle at 38% 32%,#ff8a5a,#b02a1a 62%,#6a1408);
@@ -83,8 +97,8 @@
   .atk span{font-size:30px;filter:drop-shadow(0 2px 3px #000)}
   .atk:active{transform:translateY(4px);box-shadow:0 1px 0 #4a0e04,0 3px 10px #0009}
   .atk.cool{filter:grayscale(.6) brightness(.7)}
-  .skills{position:absolute;right:10px;bottom:calc(64px + env(safe-area-inset-bottom));
-    display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+  .skills{position:absolute;left:0;right:0;bottom:calc(102px + env(safe-area-inset-bottom));
+    display:flex;flex-direction:row;justify-content:center;gap:8px;pointer-events:auto}
   .sk{width:44px;height:44px;border-radius:50%;position:relative;display:grid;place-items:center;
     background:linear-gradient(#4a3418,#241608);border:2px solid #8a6a24;box-shadow:0 2px 8px #000a}
   .sk:active{transform:scale(.94)}
@@ -107,12 +121,13 @@
   .bslot.hot{border-color:#ffcf6a;box-shadow:0 0 10px #ffb52a66}
 
   /* ---------- panels ---------- */
-  .panel{position:fixed;inset:0;z-index:30;display:none;background:#0a0604ee;
+  .panel{position:fixed;inset:0;z-index:300;display:none;background:#0a0604ee;
     padding:calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))}
-  .panel.open{display:flex;align-items:center;justify-content:center}
-  .sheet{width:100%;max-width:760px;max-height:100%;display:flex;flex-direction:column;
+  .panel.open{display:flex;align-items:flex-start;justify-content:center;
+    overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  .sheet{width:100%;max-width:760px;max-height:none;display:flex;flex-direction:column;
     background:linear-gradient(#2a1c0e,#1a1008);border:2.5px solid #c99a3f;border-radius:12px;
-    box-shadow:0 10px 40px #000,inset 0 1px 0 #e8c07044;overflow:hidden}
+    box-shadow:0 10px 40px #000,inset 0 1px 0 #e8c07044;overflow:visible}
   .shead{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;
     background:linear-gradient(#4a3418,#2a1c0e);border-bottom:2px solid #8a6a24}
   .shead h3{margin:0;font-size:13px;letter-spacing:2px;color:#ffdf9a}
@@ -121,7 +136,8 @@
   .sbody{padding:9px;overflow:auto;flex:1}
 
   /* backpack dual panel */
-  .duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .duo{display:grid;grid-template-columns:1fr;gap:8px}
+  @media(min-width:620px){ .duo{grid-template-columns:1fr 1fr} }
   @media(max-width:620px){.duo{grid-template-columns:1fr}}
   .col{background:#120c06;border:1.5px solid #5a4020;border-radius:9px;padding:7px}
   .col h4{margin:0 0 6px;font-size:10px;letter-spacing:1.6px;color:#c9a24f;font-weight:700}
@@ -147,7 +163,7 @@
   .filt{font-size:9px;padding:2.5px 6px;border-radius:5px;background:#1a1008;border:1.4px solid #5a4020;
     color:#a08850;font-weight:700;letter-spacing:.6px}
   .filt.on{background:#3a2a10;border-color:#c99a3f;color:#ffdf9a}
-  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding-bottom:8px}
   .cell{aspect-ratio:1;background:linear-gradient(#241808,#150d05);border:1.6px solid #5a4020;
     border-radius:6px;display:grid;place-items:center;font-size:15px;position:relative}
   .cell.f{border-color:var(--rc,#5a4020);box-shadow:inset 0 0 9px var(--rc,#0000)}
@@ -198,6 +214,8 @@
     </div>
   </div>
   <div class="floorban" id="floorban"><div class="tape"><div>WARNING</div></div><div class="sub" id="fbSub">DANGEROUS AREA</div></div>
+  <div class="objbar" id="objbar"><span id="objTxt">DESCEND THE MINT</span></div>
+  <div class="descend" id="btnDescend"><span>DESCEND</span></div>
   <div class="hotbar" id="hotbar"></div>
   <div class="attackwrap"><div class="atk" id="btnAtk"><span>⚔</span></div></div>
   <div class="skills" id="skillBar">
@@ -286,6 +304,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="data.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
 /* =========================================================
    DUNGEON WASTELAND — 3D isometric looter slasher
@@ -537,8 +556,137 @@ function buildFigurine(opt){
     });
   }
   g.userData={accentMat:matAccent,head:head,armR:armR,armL:armL,torso:torso,base:b1,scaleH:H};
+  g.userData.figH=H;
   g.scale.setScalar(H);
   return g;
+}
+
+
+/* ================= REAL CHARACTER MODELS =================
+   KayKit Character Pack (CC0, Kay Lousberg) - rigged humanoids with 76-95
+   animation clips each. These replace the sphere-and-box figurines as soon as
+   they load; the procedural build stays as the fallback so a slow connection
+   never leaves an empty screen. */
+var MODELS={}, MIXERS=[];
+var MODEL_FILES={
+  Knight : 'assets/chars/Knight.glb',
+  Barbarian:'assets/chars/Barbarian.glb',
+  Minion : 'assets/chars/Skeleton_Minion.glb',
+  Warrior: 'assets/chars/Skeleton_Warrior.glb',
+  Mage   : 'assets/chars/Skeleton_Mage.glb',
+  Rogue  : 'assets/chars/Skeleton_Rogue.glb'
+};
+var MODELS_READY=false;
+
+function findClip(clips,names){
+  for(var i=0;i<names.length;i++){
+    for(var j=0;j<clips.length;j++){
+      if(clips[j].name===names[i]) return clips[j];
+    }
+  }
+  for(var i2=0;i2<names.length;i2++){
+    for(var j2=0;j2<clips.length;j2++){
+      if(clips[j2].name.toLowerCase().indexOf(names[i2].toLowerCase())>=0) return clips[j2];
+    }
+  }
+  return null;
+}
+
+function loadModels(){
+  if(!THREE.GLTFLoader){ console.warn('GLTFLoader missing'); return; }
+  var loader=new THREE.GLTFLoader();
+  Object.keys(MODEL_FILES).forEach(function(key){
+    loader.load(MODEL_FILES[key], function(gltf){
+      MODELS[key]={scene:gltf.scene, clips:gltf.animations||[]};
+      if(Object.keys(MODELS).length===Object.keys(MODEL_FILES).length){
+        MODELS_READY=true;
+        applyModelsToAll();
+      }
+    }, undefined, function(err){
+      console.warn('model failed', key, err&&err.message);
+    });
+  });
+}
+
+/* seat a model on the ground and scale it to a target height */
+function normalizeModel(root,targetH){
+  var box=new THREE.Box3().setFromObject(root);
+  var size=new THREE.Vector3(); box.getSize(size);
+  var s = size.y>0.0001 ? targetH/size.y : 1;
+  root.scale.setScalar(s);
+  box.setFromObject(root);
+  var c=new THREE.Vector3(); box.getCenter(c);
+  root.position.x -= c.x;
+  root.position.z -= c.z;
+  root.position.y -= box.min.y;
+  root.traverse(function(o){ if(o.isMesh){ o.castShadow=true; o.receiveShadow=false;
+    if(o.material){ o.material.side=THREE.FrontSide; } } });
+  return root;
+}
+
+/* put a real model on a figurine group, keeping its display base */
+function applyModel(g,key,targetH){
+  if(!MODELS_READY||!MODELS[key]||!g) return false;
+  if(g.userData.modelApplied) return true;
+  var keep=g.userData.base;
+  g.children.slice().forEach(function(ch){
+    if(ch!==keep){ g.remove(ch); disposeTree(ch); }
+  });
+  var inst=normalizeModel(MODELS[key].scene.clone(true), targetH);
+  g.add(inst);
+  var mixer=new THREE.AnimationMixer(inst);
+  var idle=findClip(MODELS[key].clips,['Idle','Unarmed_Idle','Idle_Combat']);
+  var act=idle?mixer.clipAction(idle):null;
+  if(act) act.play();
+  g.userData.mixer=mixer;
+  g.userData.clips=MODELS[key].clips;
+  g.userData.curAction=act;
+  g.userData.modelApplied=true;
+  g.userData.modelKey=key;
+  MIXERS.push(mixer);
+  return true;
+}
+
+/* play a one-shot clip over the idle, then return to idle */
+function playClip(g,names,speed){
+  if(!g||!g.userData.mixer||!g.userData.clips) return false;
+  var clip=findClip(g.userData.clips,names);
+  if(!clip) return false;
+  var m=g.userData.mixer;
+  var a=m.clipAction(clip);
+  a.reset(); a.setLoop(THREE.LoopOnce,1); a.clampWhenFinished=true;
+  a.timeScale=speed||1;
+  if(g.userData.curAction) g.userData.curAction.fadeOut(0.12);
+  a.fadeIn(0.08).play();
+  var self=g;
+  setTimeout(function(){
+    a.fadeOut(0.16);
+    var idle=findClip(self.userData.clips,['Idle','Unarmed_Idle','Idle_Combat']);
+    if(idle){ var ia=self.userData.mixer.clipAction(idle); ia.reset().fadeIn(0.16).play();
+      self.userData.curAction=ia; }
+  }, Math.min(900, clip.duration*1000*0.82));
+  return true;
+}
+
+/* which model each enemy tier wears */
+function modelKeyForEnemy(e){
+  if(e.boss) return 'Rogue';
+  if(e.tier==='elite') return 'Mage';
+  if(e.tier==='mid') return 'Warrior';
+  return 'Minion';
+}
+
+function applyModelsToAll(){
+  if(!MODELS_READY) return 0;
+  var n=0;
+  if(player && player.userData && applyModel(player,'Knight',1.62)) n++;
+  enemies.forEach(function(e){
+    if(applyModel(e.g, modelKeyForEnemy(e), e.boss?2.5:(e.elite?1.5:1.28))) n++;
+  });
+  npcs.forEach(function(nn){
+    if(applyModel(nn.g, (nn.def.role==='blacksmith'?'Barbarian':'Knight'), 1.5)) n++;
+  });
+  return n;
 }
 
 /* ---------------- WEAPON MESHES (visible on the character) ---------------- */
@@ -1199,8 +1347,14 @@ function killEnemy(e){
     addToBag(it);
   }
   if(e.boss){
-    popup('BOSS SLAIN');
-    setTimeout(function(){ nextFloor(); },1400);
+    popup('BOSS SLAIN','#ffd24a');
+    shake(14,320);
+    G.boss=false;
+    setTimeout(function(){ spawnExit(); },700);
+  } else {
+    G.floorKills=(G.floorKills||0)+1;
+    if(!G.bossSpawned && G.floorKills>=bossThreshold()) spawnBoss();
+    else if(!G.bossSpawned) showObjective('',curBossName);
   }
   refreshHUD(); renderBag();
 }
@@ -1437,10 +1591,12 @@ function renderTabBody(){
 function openPanel(id){
   document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('open')});
   document.getElementById(id).classList.add('open');
+  document.body.classList.add('panelshow');
   G.paused=true;
 }
 function closePanels(){
   document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('open')});
+  document.body.classList.remove('panelshow');
   G.paused=false;
 }
 document.querySelectorAll('[data-close]').forEach(function(b){ b.onclick=closePanels; });
@@ -1594,6 +1750,8 @@ function fireAttack(i){
            base:{x:weaponPivot.rotation.x, y:weaponPivot.rotation.y, z:weaponPivot.rotation.z},
            pivot:weaponPivot, kind:st.label};
   }
+  /* real attack animation on the rigged model */
+  playClip(player, ['1H_Melee_Attack_Slice_Horizontal','1H_Melee_Attack_Chop','2H_Melee_Attack_Slice','1H_Melee_Attack_Stab'], 1.15);
   /* body lean into the swing */
   playerLunge = {t:0, dur:A.dur/1000, dir:facing, dist:0.22*(A.dmg)};
 
@@ -1698,6 +1856,11 @@ canvas.addEventListener('pointerdown',function(ev){
   if(G.over||G.paused) return;
   var p=toWorld(ev.clientX,ev.clientY);
   if(!p) return;
+  /* the stair down? take it */
+  if(exitPortal){
+    var pd=Math.hypot(exitPortal.x-p.x, exitPortal.z-p.z);
+    if(pd<1.4){ goDown(); return; }
+  }
   /* NPC near tap? talk to them */
   var np=null,nd=0.95;
   npcs.forEach(function(n){ var d=Math.hypot(n.x-p.x,n.z-p.z); if(d<nd){nd=d;np=n;} });
@@ -1716,19 +1879,96 @@ canvas.addEventListener('pointerdown',function(ev){
 /* ---------------- floor flow ---------------- */
 function startFloor(f){
   G.floor=f;
-  var isBoss = f>=G.maxFloor;
-  G.boss=isBoss;
+  /* every floor now culminates in its own named boss. Before, only the last
+     floor had one, so floors 1-5 had no exit condition at all. */
+  var isBoss = false;
+  G.boss=false;
+  G.floorKills=0;
+  G.bossSpawned=false;
+  exitPortal=null;
+  var dEl=document.getElementById('btnDescend'); if(dEl) dEl.classList.remove('show');
   genDungeon(f,isBoss);
   spawnPlayer();
   spawnEnemies(f,isBoss);
   spawnChests(isBoss);
   spawnNPCs(isBoss, !!themeFor(f).town);
+  if(MODELS_READY){
+    if(player) applyModel(player,'Knight',1.62);
+    enemies.forEach(function(e){ applyModel(e.g, modelKeyForEnemy(e), e.boss?2.5:(e.elite?1.5:1.28)); });
+    npcs.forEach(function(nn){ applyModel(nn.g,(nn.def.role==='blacksmith'?'Barbarian':'Knight'),1.5); });
+  }
+  var fl=(D.floors||[])[f-1]||{n:'FLOOR '+f,lore:''};
+  var bs=(D.bosses||[])[(f-1)%Math.max(1,(D.bosses||[]).length)]||{n:'THE WARDEN',identity:''};
   var fb=document.getElementById('floorban');
-  document.getElementById('fbSub').textContent = isBoss? 'BOSS — '+BOSS_NAMES[(f-1)%BOSS_NAMES.length] : 'FLOOR '+f+' OF '+G.maxFloor;
+  document.getElementById('fbSub').textContent = 'FLOOR '+f+' OF '+G.maxFloor+' — '+fl.n.toUpperCase();
   fb.classList.add('show');
-  setTimeout(function(){ fb.classList.remove('show'); },1500);
+  showObjective(fl.lore||'', bs.n);
+  setTimeout(function(){ fb.classList.remove('show'); },2100);
   refreshHUD();
 }
+/* ---------- objective line, so the game always tells you what to do ---------- */
+var curBossName='';
+function showObjective(lore,bossName){
+  curBossName=bossName||'';
+  var el=document.getElementById('objTxt'); if(!el) return;
+  el.textContent = G.bossSpawned ? ('SLAY '+String(curBossName).toUpperCase())
+                  : ('CLEAR THE FLOOR — '+G.floorKills+' / '+bossThreshold());
+  var bar=document.getElementById('objbar'); if(bar) bar.style.opacity=1;
+  if(lore){
+    popup(String(lore).slice(0,110),'#e8d0a0');
+  }
+}
+function bossThreshold(){
+  return Math.max(3, Math.min(6, Math.ceil(enemies.length*0.6)));
+}
+
+/* ---------- the floor boss arrives once enough of its court is dead ---------- */
+function spawnBoss(){
+  if(G.bossSpawned||G.over) return;
+  G.bossSpawned=true; G.boss=true;
+  /* spawn it in the room the player is standing in, so it is always reachable */
+  var tx=playerPos.x, tz=playerPos.z;
+  var ang=Math.random()*Math.PI*2, dist=2.2;
+  var bx=tx+Math.cos(ang)*dist, bz=tz+Math.sin(ang)*dist;
+  var gx=Math.floor(bx+MAPN/2), gy=Math.floor(bz+MAPN/2);
+  if(!(grid[gx]&&grid[gx][gy]===0)){ bx=tx; bz=tz-2.2; }
+  var b=makeEnemy(G.floor,true,bx+MAPN/2,bz+MAPN/2);
+  enemies.push(b); world.add(b.g);
+  popup(String(curBossName||'THE WARDEN').toUpperCase()+' AWAKENS','#ff5a3a');
+  shake(10,260);
+  var el=document.getElementById('objTxt');
+  if(el) el.textContent='SLAY '+String(curBossName||'THE WARDEN').toUpperCase();
+}
+
+/* ---------- the way down, once the boss is dead ---------- */
+var exitPortal=null;
+function spawnExit(){
+  var px=playerPos.x, pz=playerPos.z;
+  var ring=new THREE.Mesh(
+    new THREE.TorusGeometry(0.62,0.09,10,26),
+    new THREE.MeshStandardMaterial({color:0xffd24a,emissive:0xffa020,emissiveIntensity:1.6,
+      roughness:0.3,metalness:0.4}));
+  ring.rotation.x=-Math.PI/2; ring.position.set(px,0.30,pz);
+  world.add(ring);
+  var glow=new THREE.Mesh(new THREE.CircleGeometry(0.62,26),
+    new THREE.MeshBasicMaterial({color:0xffd24a,transparent:true,opacity:0.28,side:THREE.DoubleSide}));
+  glow.rotation.x=-Math.PI/2; glow.position.set(px,0.06,pz);
+  world.add(glow);
+  exitPortal={ring:ring,glow:glow,x:px,z:pz};
+  var d=document.getElementById('btnDescend');
+  if(d){ d.classList.add('show');
+    d.onclick=function(){ goDown(); }; }
+  var el=document.getElementById('objTxt');
+  if(el) el.textContent='THE WAY DOWN IS OPEN — DESCEND';
+  popup('A STAIR OPENS','#ffd24a');
+}
+function goDown(){
+  if(!exitPortal) return;
+  var d=document.getElementById('btnDescend'); if(d) d.classList.remove('show');
+  if(exitPortal){ world.remove(exitPortal.ring); world.remove(exitPortal.glow); exitPortal=null; }
+  nextFloor();
+}
+
 function nextFloor(){
   if(G.floor>=G.maxFloor){ winRun(); return; }
   G.wanted=Math.min(5,G.wanted+1);
@@ -1740,13 +1980,18 @@ function winRun(){
   popup('DUNGEON CLEARED','#ffd24a');
   setTimeout(function(){
     document.getElementById('setBody').innerHTML=
-      '<div class="big">🏆 DUNGEON CLEARED</div>'+
+      '<div class="big" style="color:#ffd24a">THE MINT IS QUIET</div>'+
+      '<div style="font-size:11px;line-height:1.55;color:#e8d8bc;margin:8px 0 10px;text-align:left">'+
+        'The Mint-Mother is still. Six floors of bells fall silent one after another, and for the first time in three hundred years Marrowgate owes nothing to anyone. '+
+        'You climb back through the Sunken Arcade and the Lamplight Groves carrying more than you came with. '+
+        'Pell is still selling fruit. Hesta still thinks your gear is a disgrace. '+
+        'The stairwell is boarded over by morning, and the town starts charging admission to the view instead.</div>'+
       '<div class="listrow">Floor reached <b>'+G.floor+'</b></div>'+
       '<div class="listrow">Kills <b>'+G.kills+'</b></div>'+
       '<div class="listrow">Gold <b>'+G.gold+'</b></div>'+
       '<div class="listrow">Essence kept <b>'+G.essence+'</b></div>'+
       '<div class="listrow">Attack Power <b>'+DERIVED.atk+'</b></div>'+
-      '<div class="hint" style="margin-top:8px">Essence is permanent. The Wasteland remembers.</div>'+
+      '<div class="hint" style="margin-top:8px">Essence is permanent. Your gear and your name carry over.</div>'+
       '<div class="dbtns" style="margin-top:10px"><div class="dbtn eq" id="againBtn">RUN AGAIN</div></div>';
     document.getElementById('againBtn').onclick=function(){ location.reload(); };
     openPanel('pSet');
@@ -1844,6 +2089,11 @@ function step(dt){
     }
   });
 
+  /* ---- real model animation ---- */
+  if(MIXERS.length){
+    for(var mi=0;mi<MIXERS.length;mi++){ try{ MIXERS[mi].update(dt); }catch(e){} }
+  }
+
   /* ---- weapon swing animation ---- */
   if(swing.pivot && swing.dur>0){
     swing.t+=dt;
@@ -1875,6 +2125,22 @@ function step(dt){
   var hbc=false;
   for(var hi=0;hi<10;hi++){ if(hotbarCd[hi]>0){ hotbarCd[hi]=Math.max(0,hotbarCd[hi]-dt); hbc=true; } }
   if(hbc) refreshHotbar();
+
+  if(exitPortal){
+    exitPortal.ring.rotation.z += dt*1.6;
+    exitPortal.ring.position.y = 0.30 + Math.sin(performance.now()*0.003)*0.06;
+    exitPortal.glow.material.opacity = 0.22 + Math.abs(Math.sin(performance.now()*0.002))*0.18;
+  }
+  /* walk/run clip when the player is travelling */
+  if(player && player.userData && player.userData.modelApplied){
+    var moving = playerTarget && (Math.abs(playerTarget.x-playerPos.x)>0.12 || Math.abs(playerTarget.z-playerPos.z)>0.12);
+    if(moving && !player.userData.moving){
+      player.userData.moving=true;
+      playClip(player,['Running_A','Walking_A'],1.0);
+    } else if(!moving && player.userData.moving){
+      player.userData.moving=false;
+    }
+  }
 
   /* NPC idle bob */
   npcs.forEach(function(n){
@@ -1909,9 +2175,41 @@ function gameOver(){
 }
 
 /* ---------------- boot ---------------- */
+/* ---------------- THE STORY: opening ---------------- */
+function showIntro(){
+  var bs=(D.bosses||[]);
+  var rows=bs.map(function(b,i){
+    return '<div class="listrow" style="text-align:left"><b>'+(i+1)+'. '+b.n+'</b>'+
+      '<div style="font-size:9.5px;color:#b8a488;margin-top:1px">'+b.identity+'</div></div>';
+  }).join('');
+  var ov=document.createElement('div');
+  ov.id='introOv';
+  ov.style.cssText='position:fixed;inset:0;z-index:400;background:#0a0604f2;display:flex;'+
+    'align-items:flex-start;justify-content:center;overflow-y:auto;padding:14px 10px 24px';
+  ov.innerHTML=
+    '<div class="sheet" style="max-width:520px;padding:14px">'+
+      '<div class="big" style="font-size:17px;letter-spacing:2px;color:#ffd24a">DUNGEON WASTELAND</div>'+
+      '<div style="font-size:9.5px;letter-spacing:2.5px;color:#8a7a5a;margin:2px 0 10px">THE MARROWGATE DESCENT</div>'+
+      '<div style="font-size:11.5px;line-height:1.55;color:#e8d8bc">'+(D.premise||'')+'</div>'+
+      '<div style="margin-top:12px;font-size:10px;letter-spacing:1.6px;color:#c9a24f;font-weight:800">YOUR DESCENT — SIX FLOORS, SIX KEEPERS</div>'+
+      rows+
+      '<div class="hint" style="margin-top:10px;font-size:10px;color:#b8a488">'+
+        'Kill enough of a floor\'s court and its keeper wakes. Kill the keeper and a stair opens. '+
+        'Six floors down is the Lucky Mint, where the town\'s luck is pressed into coin and where it is owed.</div>'+
+      '<div class="dbtns" style="margin-top:12px"><div class="dbtn eq" id="beginBtn">BEGIN THE DESCENT</div></div>'+
+    '</div>';
+  document.body.appendChild(ov);
+  document.getElementById('beginBtn').onclick=function(){
+    ov.parentNode.removeChild(ov);
+    G.paused=false;
+  };
+  G.paused=true;
+}
+
 function boot(){
   resize();
   buildHotbar();
+  loadModels();
   loadMeta();
   recompute();
   /* starting kit so the character is never bare */
@@ -1946,11 +2244,26 @@ window.DW={
   rooms:function(){return rooms.length}, props:function(){return PROPS_BUILT},
   npcs:function(){return npcs.length},
   attacks:function(){ return ATTACKS.map(function(a){return a.n;}); },
+  introVisible:function(){ return !!document.getElementById('introOv'); },
+  closeIntro:function(){ var o=document.getElementById('introOv'); if(o) o.parentNode.removeChild(o);
+    G.paused=false; return true; },
+  objective:function(){ return {text:(document.getElementById('objTxt')||{}).textContent,
+    bossSpawned:G.bossSpawned, floorKills:G.floorKills, threshold:bossThreshold(),
+    descendVisible:!!(document.getElementById('btnDescend')||{className:''}).className.match(/show/),
+    portal:!!exitPortal}; },
+  forceBoss:function(){ spawnBoss(); return G.bossSpawned; },
+  killBoss:function(){ var b=enemies.filter(function(e){return e.boss;})[0];
+    if(!b) return false; b.hp=0; killEnemy(b); return true; },
+  descend:function(){ goDown(); return G.floor; },
   fire:function(i){ return fireAttack(i); },
   swingState:function(){ return {dur:swing.dur, ax:swing.ax, amp:swing.amp,
     rot:weaponPivot?{x:+weaponPivot.rotation.x.toFixed(3),y:+weaponPivot.rotation.y.toFixed(3),z:+weaponPivot.rotation.z.toFixed(3)}:null,
     pos:weaponPivot?{z:+(weaponPivot.position.z||0).toFixed(3)}:null}; },
   hotbarSlots:function(){ return document.querySelectorAll('#hotbar .hslot').length; },
+  models:function(){ return {ready:MODELS_READY, loaded:Object.keys(MODELS),
+    playerModel:!!(player&&player.userData&&player.userData.modelApplied),
+    enemyModels:enemies.filter(function(e){return e.g.userData&&e.g.userData.modelApplied}).length,
+    enemies:enemies.length, mixers:MIXERS.length}; },
   data:function(){ return {floors:(D.floors||[]).length, bosses:(D.bosses||[]).length,
     enemies:(D.enemies||[]).length, weapons:(D.weapons||[]).length,
     features:(D.features||[]).length, npcs:(D.npcs||[]).length}; },
@@ -1967,7 +2280,7 @@ window.DW={
   player:function(){return playerPos.clone()}
 };
 
-try{ boot(); }
+try{ boot(); showIntro(); }
 catch(err){
   console.error('BOOT FAILED', err);
   var ov=document.createElement('div');
