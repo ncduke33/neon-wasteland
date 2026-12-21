@@ -63,6 +63,18 @@
     color:#ffe9b0;text-shadow:0 2px 8px #000,0 0 22px #ff8a1a88}
 
   /* ---------- bottom bar ---------- */
+  .hotbar{position:absolute;left:6px;right:6px;bottom:calc(60px + env(safe-area-inset-bottom));
+    display:flex;gap:3px;pointer-events:auto;z-index:60;justify-content:space-between}
+  .hslot{flex:1 1 0;aspect-ratio:1;max-width:36px;border-radius:6px;position:relative;
+    background:linear-gradient(#2c2426,#171214);border:1.4px solid #4a3a3c;
+    display:grid;place-items:center;box-shadow:0 2px 5px #000a,inset 0 1px 3px #ffffff14}
+  .hslot .hi{font-size:13px;line-height:1;filter:drop-shadow(0 1px 2px #000)}
+  .hslot .hn{position:absolute;top:-1px;left:2px;font-size:6px;color:#c8b8a8;font-weight:700}
+  .hslot:active{transform:translateY(1px)}
+  .hslot.on{border-color:#ffd24a;box-shadow:0 0 8px #ffd24a88,inset 0 0 6px #ffd24a44}
+  .hslot .hc{position:absolute;inset:0;border-radius:5px;background:#000c;display:none;
+    align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#ffe9b0}
+  .hslot.cool .hc{display:flex}
   .attackwrap{position:absolute;right:16px;bottom:calc(148px + env(safe-area-inset-bottom));
     pointer-events:auto;z-index:60;display:block}
   .atk{pointer-events:auto;cursor:pointer;width:74px;height:74px;border-radius:50%;display:grid;place-items:center;
@@ -186,6 +198,7 @@
     </div>
   </div>
   <div class="floorban" id="floorban"><div class="tape"><div>WARNING</div></div><div class="sub" id="fbSub">DANGEROUS AREA</div></div>
+  <div class="hotbar" id="hotbar"></div>
   <div class="attackwrap"><div class="atk" id="btnAtk"><span>⚔</span></div></div>
   <div class="skills" id="skillBar">
     <div class="sk" id="skRend"><div class="ic">🌀</div><div class="lb">REND</div><div class="cd"></div></div>
@@ -591,6 +604,11 @@ function genDungeon(floor, isBoss){
   clearWorld();
   var TH=themeFor(floor);
   MAT.floor.color.setHex(TH.floor); MAT.floorB.color.setHex(TH.floorB);
+  if(!MAT.floor.map){
+    MAT.floor.map=makeStoneTex(0);  MAT.floor.needsUpdate=true;
+    MAT.floorB.map=makeStoneTex(1); MAT.floorB.needsUpdate=true;
+    MAT.floor.roughness=0.94; MAT.floorB.roughness=0.96;
+  }
   MAT.wall.color.setHex(TH.wall); MAT.wallTop.color.setHex(TH.wall);
   scene.fog.color.setHex(TH.fog); scene.background.setHex(TH.fog);
   MAT.wallTop.color.setHex(TH.roof);
@@ -629,7 +647,8 @@ function genDungeon(floor, isBoss){
     var t=grid[x2][y2];
     var px=x2-N/2, pz=y2-N/2;
     if(t===0){
-      var f=new THREE.Mesh(fg,((x2+y2)%2)?MAT.floor:MAT.floorB);
+      var baseMat=((x2+y2)%2)?MAT.floor:MAT.floorB;
+      var f=new THREE.Mesh(fg,baseMat);
       f.position.set(px,0,pz); f.receiveShadow=true; world.add(f);
     } else {
       var wm=new THREE.Mesh(wg,MAT.wall);
@@ -654,6 +673,52 @@ function genDungeon(floor, isBoss){
   return rooms;
 }
 
+
+
+/* ---------------- PROCEDURAL STONE TEXTURE ----------------
+   Flat colour is most of why the ground read cheap. This paints a greyscale
+   cobble map that the theme colour then tints, so every floor keeps its own
+   palette but gains real surface detail. */
+function makeStoneTex(variant){
+  var S=256, c=document.createElement('canvas'); c.width=c.height=S;
+  var g=c.getContext('2d');
+  g.fillStyle='#b8b8b8'; g.fillRect(0,0,S,S);
+  /* irregular cobbles */
+  var rows=6, cols=6, cw=S/cols, ch=S/rows;
+  for(var ry=0;ry<rows;ry++){
+    for(var cx=0;cx<cols;cx++){
+      var off=(ry%2)?cw*0.5:0;
+      var x=cx*cw+off+(Math.random()-0.5)*3;
+      var y=ry*ch+(Math.random()-0.5)*3;
+      var v=170+Math.floor(Math.random()*54);
+      g.fillStyle='rgb('+v+','+v+','+v+')';
+      var pad=1.6+Math.random()*1.4;
+      g.beginPath();
+      g.moveTo(x+pad,y+pad+2);
+      g.lineTo(x+cw-pad,y+pad);
+      g.lineTo(x+cw-pad+1,y+ch-pad);
+      g.lineTo(x+pad-1,y+ch-pad+1);
+      g.closePath(); g.fill();
+    }
+  }
+  /* grain speckle */
+  var img=g.getImageData(0,0,S,S), d=img.data;
+  for(var i=0;i<d.length;i+=4){
+    var n=(Math.random()-0.5)*26;
+    d[i]=Math.max(0,Math.min(255,d[i]+n));
+    d[i+1]=Math.max(0,Math.min(255,d[i+1]+n));
+    d[i+2]=Math.max(0,Math.min(255,d[i+2]+n));
+  }
+  g.putImageData(img,0,0);
+  /* mortar shadow lines */
+  g.strokeStyle='rgba(70,60,50,0.30)'; g.lineWidth=1.4;
+  for(var r=0;r<=rows;r++){ g.beginPath(); g.moveTo(0,r*ch); g.lineTo(S,r*ch); g.stroke(); }
+  var t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.repeat.set(variant?2:2, variant?2:2);
+  t.anisotropy=4;
+  return t;
+}
 
 /* ---------------- PROP LIBRARY (density is the difference) ---------------- */
 var PROPS_BUILT=0;
@@ -936,7 +1001,7 @@ function openChest(c){
 
 /* ---------------- player ---------------- */
 var player=null, playerPos=new THREE.Vector3(), playerTarget=null, facing=0;
-var weaponMesh=null, weaponPivot=null;
+var weaponMesh=null, weaponPivot=null, playerLunge=null;
 function spawnPlayer(){
   if(player) world.remove(player);
   player=buildFigurine({body:0x2f4f7a,accent:0x33e0ff,height:1.0,helm:true,helmCol:0x9a7a3a});
@@ -945,6 +1010,7 @@ function spawnPlayer(){
   player.position.copy(playerPos);
   world.add(player);
   weaponPivot=new THREE.Group();
+  weaponPivot.userData.bz=0;
   weaponPivot.position.set(0.16,0.34,0.02);
   player.add(weaponPivot);
   refreshWeapon();
@@ -1455,7 +1521,7 @@ document.getElementById('btnSearch').onclick=function(){
   else popup('NO ENEMIES LEFT','#a08850');
 };
 document.getElementById('btnFight').onclick=function(){ doAttack(); };
-document.getElementById('btnAtk').onclick=function(){ doAttack(); };
+document.getElementById('btnAtk').onclick=function(){ fireAttack(0); };
 document.querySelectorAll('.stab').forEach(function(s){
   s.onclick=function(){
     document.querySelectorAll('.stab').forEach(function(x){x.classList.remove('on')});
@@ -1467,6 +1533,96 @@ document.getElementById('sortBtn').onclick=function(){
   G.bag.sort(function(a,b){ return b.rar-a.rar || itemScore(b)-itemScore(a); });
   renderBag(); popup('SORTED');
 };
+
+/* ---------------- TEN ATTACKS (hotbar 1-0) ----------------
+   Every slot is its own attack with its own motion. The weapon held
+   decides how that motion reads: a sword sweeps, an axe drops, a spear
+   thrusts, a maul slams, a shield bashes. No two share an animation. */
+var ATTACKS=[
+  {n:'SLASH',    ic:'⚔',  dmg:1.00, rng:1.85, arc:1.70, dur:250, cd:0.42, ax:'y', amp: 2.30},
+  {n:'CHOP',     ic:'🪓',  dmg:1.35, rng:1.70, arc:0.90, dur:330, cd:0.62, ax:'x', amp:-1.90},
+  {n:'THRUST',   ic:'🗡',  dmg:1.15, rng:2.30, arc:0.45, dur:230, cd:0.50, ax:'z', amp: 0.85},
+  {n:'SLAM',     ic:'🔨',  dmg:1.70, rng:1.60, arc:2.20, dur:420, cd:0.90, ax:'x', amp:-2.50},
+  {n:'SPIN',     ic:'🌀',  dmg:1.25, rng:1.90, arc:6.28, dur:400, cd:0.85, ax:'y', amp: 6.28},
+  {n:'BASH',     ic:'🛡',  dmg:0.95, rng:1.75, arc:0.80, dur:260, cd:0.55, ax:'z', amp: 0.70},
+  {n:'CLEAVE',   ic:'⚒',  dmg:1.55, rng:2.05, arc:2.40, dur:380, cd:0.80, ax:'y', amp: 3.10},
+  {n:'RIPOSTE',  ic:'✳',  dmg:0.75, rng:1.70, arc:1.10, dur:170, cd:0.34, ax:'y', amp:-1.60},
+  {n:'UPPERCUT', ic:'⬆',  dmg:1.40, rng:1.80, arc:1.20, dur:300, cd:0.70, ax:'x', amp: 2.10},
+  {n:'FINISHER', ic:'💀',  dmg:2.40, rng:2.10, arc:2.80, dur:520, cd:1.30, ax:'x', amp:-3.00}
+];
+/* how the held weapon reinterprets each motion */
+var WEAPON_STYLE={
+  sword:  {ax:null, scale:1.00, label:'SWEEP'},
+  axe:    {ax:'x',  scale:1.10, label:'CHOP'},
+  cleaver:{ax:'x',  scale:1.15, label:'HEW'},
+  maul:   {ax:'x',  scale:1.25, label:'SLAM'},
+  spear:  {ax:'z',  scale:1.20, label:'THRUST'},
+  glaive: {ax:'y',  scale:1.15, label:'SWEEP'},
+  shield: {ax:'z',  scale:0.85, label:'BASH'}
+};
+var hotbarCd=[0,0,0,0,0,0,0,0,0,0];
+var swing={t:0, dur:0, ax:'y', amp:0, base:null, pivot:null};
+
+function weaponStyleNow(){
+  var mh=G.equipped.mainhand;
+  var k=mh?weaponKindFor(mh):'sword';
+  return WEAPON_STYLE[k]||WEAPON_STYLE.sword;
+}
+function fireAttack(i){
+  if(!player||G.over||G.paused) return false;
+  if(hotbarCd[i]>0) return false;
+  var A=ATTACKS[i];
+  hotbarCd[i]=A.cd;
+  attackCd=Math.min(attackCd,0.08);
+
+  /* face the nearest enemy so a tap always connects */
+  var tgt=null,td=1e9;
+  enemies.forEach(function(e){
+    var d=Math.hypot(e.x-playerPos.x,e.z-playerPos.z);
+    if(d<td){ td=d; tgt=e; }
+  });
+  if(tgt && td<A.rng+0.5){
+    facing=Math.atan2(tgt.z-playerPos.z, tgt.x-playerPos.x);
+    player.rotation.y=facing;
+  } else facing=player.rotation.y;
+
+  /* ---- the animation: drive the actual weapon mesh ---- */
+  var st=weaponStyleNow();
+  var ax = st.ax || A.ax;
+  if(weaponPivot){
+    swing={t:0, dur:A.dur/1000, ax:ax, amp:A.amp*st.scale,
+           base:{x:weaponPivot.rotation.x, y:weaponPivot.rotation.y, z:weaponPivot.rotation.z},
+           pivot:weaponPivot, kind:st.label};
+  }
+  /* body lean into the swing */
+  playerLunge = {t:0, dur:A.dur/1000, dir:facing, dist:0.22*(A.dmg)};
+
+  /* ---- the hit ---- */
+  sweep(A.arc, A.rng, A.dmg, ATTACK_COL[i]);
+  return true;
+}
+var ATTACK_COL=[0x9ff0ff,0xffb060,0xd0ffe0,0xffd24a,0xc08aff,0x8fffd0,0xffa0a0,0xffffff,0xa0ffa0,0xff6a4a];
+
+/* ten hotbar tiles, dark with white icons and numbers 1-0, exactly like the reference */
+function buildHotbar(){
+  var hb=document.getElementById('hotbar'); if(!hb) return;
+  hb.innerHTML='';
+  ATTACKS.forEach(function(A,i){
+    var d=document.createElement('div');
+    d.className='hslot'; d.id='hs'+i;
+    d.innerHTML='<span class="hn">'+(i===9?0:i+1)+'</span>'+
+                '<span class="hi">'+A.ic+'</span><span class="hc"></span>';
+    d.onclick=function(){ fireAttack(i); };
+    hb.appendChild(d);
+  });
+}
+function refreshHotbar(){
+  for(var i=0;i<10;i++){
+    var el=document.getElementById('hs'+i); if(!el) continue;
+    if(hotbarCd[i]>0){ el.classList.add('cool'); el.querySelector('.hc').textContent=Math.ceil(hotbarCd[i]); }
+    else el.classList.remove('cool');
+  }
+}
 
 /* ---------------- skills ---------------- */
 var SKILLS={rend:{cd:0,max:6},dash:{cd:0,max:4},whirl:{cd:0,max:8}};
@@ -1688,6 +1844,38 @@ function step(dt){
     }
   });
 
+  /* ---- weapon swing animation ---- */
+  if(swing.pivot && swing.dur>0){
+    swing.t+=dt;
+    var k=Math.min(1,swing.t/swing.dur);
+    var ease = k<0.35 ? (k/0.35) : (1-(k-0.35)/0.65);
+    ease = Math.max(0,ease);
+    var off = swing.amp*ease;
+    var b=swing.base, p=swing.pivot;
+    if(swing.ax==='y') p.rotation.y=b.y+off;
+    else if(swing.ax==='x') p.rotation.x=b.x+off;
+    else p.position.z = (p.userData.bz!==undefined?p.userData.bz:0) + off*0.5;
+    if(k>=1){
+      p.rotation.x=b.x; p.rotation.y=b.y; p.rotation.z=b.z;
+      if(p.userData.bz!==undefined) p.position.z=p.userData.bz;
+      swing.dur=0;
+    }
+  }
+  /* ---- body lunge ---- */
+  if(playerLunge && playerLunge.dur>0){
+    playerLunge.t+=dt;
+    var lk=Math.min(1,playerLunge.t/playerLunge.dur);
+    var le=Math.sin(lk*Math.PI);
+    var lx=playerPos.x+Math.cos(playerLunge.dir)*playerLunge.dist*le;
+    var lz=playerPos.z+Math.sin(playerLunge.dir)*playerLunge.dist*le;
+    player.position.x=lx; player.position.z=lz;
+    if(lk>=1){ player.position.x=playerPos.x; player.position.z=playerPos.z; playerLunge.dur=0; }
+  }
+  /* ---- hotbar cooldowns ---- */
+  var hbc=false;
+  for(var hi=0;hi<10;hi++){ if(hotbarCd[hi]>0){ hotbarCd[hi]=Math.max(0,hotbarCd[hi]-dt); hbc=true; } }
+  if(hbc) refreshHotbar();
+
   /* NPC idle bob */
   npcs.forEach(function(n){
     n.g.position.y = Math.abs(Math.sin(performance.now()*0.0016 + n.bob))*0.02;
@@ -1723,6 +1911,7 @@ function gameOver(){
 /* ---------------- boot ---------------- */
 function boot(){
   resize();
+  buildHotbar();
   loadMeta();
   recompute();
   /* starting kit so the character is never bare */
@@ -1756,6 +1945,12 @@ window.DW={
   setWanted:function(n){ G.wanted=n; refreshHUD(); },
   rooms:function(){return rooms.length}, props:function(){return PROPS_BUILT},
   npcs:function(){return npcs.length},
+  attacks:function(){ return ATTACKS.map(function(a){return a.n;}); },
+  fire:function(i){ return fireAttack(i); },
+  swingState:function(){ return {dur:swing.dur, ax:swing.ax, amp:swing.amp,
+    rot:weaponPivot?{x:+weaponPivot.rotation.x.toFixed(3),y:+weaponPivot.rotation.y.toFixed(3),z:+weaponPivot.rotation.z.toFixed(3)}:null,
+    pos:weaponPivot?{z:+(weaponPivot.position.z||0).toFixed(3)}:null}; },
+  hotbarSlots:function(){ return document.querySelectorAll('#hotbar .hslot').length; },
   data:function(){ return {floors:(D.floors||[]).length, bosses:(D.bosses||[]).length,
     enemies:(D.enemies||[]).length, weapons:(D.weapons||[]).length,
     features:(D.features||[]).length, npcs:(D.npcs||[]).length}; },
