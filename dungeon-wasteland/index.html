@@ -235,7 +235,8 @@
         <div class="grid" id="bagGrid"></div>
         <div class="detail" id="detail"></div>
         <div class="bfoot">
-          <div class="goldsm"><div class="coin"></div><span id="bagGold">0</span></div>
+          <div class="goldsm"><div class="coin"></div><span id="bagGold">0</span>
+            <span style="color:#b06af0;margin-left:6px">◆ <span id="bagEss">0</span></span></div>
           <div style="display:flex;gap:5px">
             <div class="sortbtn" id="fuseBtn" style="background:linear-gradient(#6a3a8a,#3a2050);border-color:#a06af0;color:#f0e0ff">FUSE</div>
             <div class="sortbtn" id="sortBtn">SORT</div>
@@ -1153,6 +1154,27 @@ function equipFrom(item){
   var before=itemScore(prev), after=itemScore(item);
   popup('ATTACK POWER '+(after-before>=0?'+':'')+(after-before), after>=before?'#5fd97a':'#ff6a5a');
 }
+/* ---------- REROLL: spend Essence to reroll an item's affixes ---------- */
+function rerollCost(item){ return 4 + item.rar*3; }
+function rerollItem(item){
+  var cost=rerollCost(item);
+  if(G.essence<cost){ popup('NEED '+cost+' ESSENCE','#ff6a5a'); return false; }
+  G.essence-=cost;
+  var R=RARITY[item.rar];
+  item.affixes=[];
+  var pool=AFFIXES.slice();
+  for(var i=0;i<R.affixes;i++){
+    var a=pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+    var power=Math.round((3+item.lvl*1.7)*R.mult);
+    var v = a.k==='crit' ? ri(2,4+item.rar) : (a.k==='spd'? ri(1,2+item.rar) : Math.round(power*(a.k==='hp'?2.4:1)));
+    if(a.k==='lifesteal') v = ri(1,2+item.rar);
+    item.affixes.push({k:a.k, v:v, txt:a.fmt(v)});
+  }
+  recompute(); refreshWeapon(); refreshHUD(); saveMeta(); renderBag();
+  popup('REROLLED — '+item.name, RARITY[item.rar].c);
+  return true;
+}
+
 function salvage(item){
   var i=G.bag.indexOf(item); if(i<0) return;
   G.bag.splice(i,1);
@@ -1198,6 +1220,7 @@ function refreshHUD(){
   l.textContent='HP '+Math.max(0,Math.round(G.hp))+'/'+G.maxHp;
   document.getElementById('gold').textContent=G.gold;
   document.getElementById('bagGold').textContent=G.gold;
+  var be=document.getElementById('bagEss'); if(be) be.textContent=G.essence;
   document.getElementById('plv').textContent=G.level;
   for(var i=0;i<5;i++){
     var s=document.getElementById('st'+i);
@@ -1310,9 +1333,14 @@ function showDetail(it){
     '<div class="ds" style="color:'+(diff>=0?'#5fd97a':'#ff6a5a')+'">'+
       (cur? 'vs equipped: '+(diff>=0?'+':'')+diff+' power' : 'empty slot')+'</div>'+
     '<div class="dbtns"><div class="dbtn eq" id="dEq">EQUIP</div>'+
-    '<div class="dbtn sl" id="dSl">SALVAGE</div></div>';
+    '<div class="dbtn sl" id="dSl">SALVAGE</div></div>'+
+    '<div class="dbtns" style="margin-top:5px">'+
+      '<div class="dbtn" id="dRr" style="background:linear-gradient(#6a3a8a,#3a2050);'+
+      'border:1.6px solid #a06af0;color:#f0e0ff">REROLL · '+rerollCost(it)+' ESSENCE</div></div>';
   document.getElementById('dEq').onclick=function(){ equipFrom(it); showDetail(it); };
   document.getElementById('dSl').onclick=function(){ salvage(it); d.className='detail'; G.sel=null; };
+  var rb=document.getElementById('dRr');
+  if(rb) rb.onclick=function(){ if(rerollItem(it)) showDetail(it); };
 }
 function renderTabBody(){
   var t=document.getElementById('tabBody');
@@ -1527,7 +1555,7 @@ function startFloor(f){
   spawnPlayer();
   spawnEnemies(f,isBoss);
   spawnChests(isBoss);
-  spawnNPCs(isBoss, !!(TH&&TH.town));
+  spawnNPCs(isBoss, !!themeFor(f).town);
   var fb=document.getElementById('floorban');
   document.getElementById('fbSub').textContent = isBoss? 'BOSS — '+BOSS_NAMES[(f-1)%BOSS_NAMES.length] : 'FLOOR '+f+' OF '+G.maxFloor;
   fb.classList.add('show');
@@ -1722,6 +1750,9 @@ window.DW={
   enemyNames:function(){ return enemies.map(function(e){return e.name+' ['+e.tier+']'}); },
   useSkill:useSkill, chests:function(){return chests.length},
   fuse:doFuse, fuseReady:function(){return !!fuseReady()},
+  reroll:function(){ var it=G.sel||G.bag[0]||G.equipped.mainhand; return it?rerollItem(it):false; },
+  rerollCost:function(){ var it=G.sel||G.bag[0]||G.equipped.mainhand; return it?rerollCost(it):0; },
+  addEssence:function(n){ G.essence+=n; saveMeta(); refreshHUD(); renderBag(); return G.essence; },
   essence:function(){return G.essence},
   shop:function(){ document.getElementById('bEVT').onclick(); return shopOffers?shopOffers.length:0; },
   openChest:function(){ if(chests[0]) openChest(chests[0]); return chests.length; },
@@ -1729,7 +1760,16 @@ window.DW={
   player:function(){return playerPos.clone()}
 };
 
-boot();
+try{ boot(); }
+catch(err){
+  console.error('BOOT FAILED', err);
+  var ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;z-index:9999;background:#1a0a06;color:#ffd0b0;'+
+    'font:13px/1.5 monospace;padding:24px;overflow:auto;white-space:pre-wrap';
+  ov.textContent='DUNGEON WASTELAND FAILED TO START\n\n'+(err&&err.message?err.message:err)+
+    '\n\n'+(err&&err.stack?err.stack:'')+'\n\nReload to retry.';
+  document.body.appendChild(ov);
+}
 })();
 </script>
 </body>
