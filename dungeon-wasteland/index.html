@@ -336,7 +336,7 @@ function makeItem(floor, forceRarity, forceSlot){
   var power = Math.round((3 + lvl*1.7) * R.mult);
   var nm = pick(BASES[slot]||['Relic']);
   if(slot==='mainhand' || slot==='offhand'){
-    var wpool=(D.weapons||[]).filter(function(w){
+    var wpool=WEAPON_DATA.filter(function(w){
       return w.rar===ri_ && ((slot==='offhand') ? w.hand==='left' : w.hand!=='left');
     });
     if(wpool.length) nm = pick(wpool).n;
@@ -453,6 +453,14 @@ var THEMES=(D.floors||[]).map(function(f){
            torch:t, lore:f.lore, town:!!f.town };
 });
 if(!THEMES.length){ THEMES=[{n:'MARKET ROW',floor:0xa8906e,floorB:0x947c5c,wall:0xc2ac8c,roof:0xc25a3a,fog:0x7a6c58,torch:0xffc86a}]; }
+
+/* ---- seat rosters, declared before anything uses them ---- */
+var BOSS_DATA  = (D.bosses   || []);
+var ENEMY_DATA = (D.enemies  || []);
+var NPC_DATA   = (D.npcs     || []);
+var WEAPON_DATA= (D.weapons  || []);
+var BOSS_NAMES = BOSS_DATA.map(function(b){ return String(b.n).toUpperCase(); });
+if(!BOSS_NAMES.length) BOSS_NAMES=['THE GRAVELORD'];
 function themeFor(f){ return THEMES[Math.min(THEMES.length-1, f-1)]; }
 
 /* ---------------- FIGURINE BUILDER ---------------- */
